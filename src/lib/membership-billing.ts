@@ -58,6 +58,34 @@ const isMissing = (err: unknown) => {
     return e?.code === 'resource_missing' || e?.statusCode === 404;
 };
 
+/**
+ * The seeded demo club (supabase/seed_demo_tenant.sql) carries made-up Stripe
+ * ids: account `acct_demo_apex_mma_fake`, subscriptions `sub_demo_001`… Real
+ * Stripe ids never have a second underscore after the prefix. Stripe answers a
+ * made-up account with a 403 ("key does not have access to account"), which
+ * looks exactly like a real refusal, so every status change on the demo club
+ * was blocked. Placeholder ids are therefore treated as "no Stripe id".
+ */
+export const isDemoStripeId = (id?: string | null): boolean => !!id && /^[a-z]+_demo_/.test(id);
+
+/** The id, or null when there is none or it is a demo placeholder. */
+export const realStripeId = (id?: string | null): string | null => (id && !isDemoStripeId(id) ? id : null);
+
+const DEMO_NOTE = 'Demo data: there is no real Stripe subscription behind this membership, so nothing was changed in Stripe.';
+
+/**
+ * Message safe to show a club admin. Stripe's own text for a permission error
+ * quotes the (masked) platform key and the account id, so it is replaced; the
+ * full message still goes to the server log.
+ */
+function describeStripeError(err: unknown): string {
+    const e = err as { code?: string; statusCode?: number; type?: string; message?: string };
+    if (e?.code === 'account_invalid' || e?.type === 'StripePermissionError' || e?.statusCode === 403) {
+        return 'ClubForge cannot reach this club\'s Stripe account (it may have been disconnected)';
+    }
+    return err instanceof Error ? err.message : 'Stripe error';
+}
+
 /** Find the subscription on the club's connected account first, then the platform account. */
 async function locateSubscription(
     stripe: Stripe,
@@ -110,9 +138,8 @@ export async function cancelStripeSubscription(
         await stripe.subscriptions.cancel(sub.id, undefined, opts);
         return { attempted: true, ok: true, account, action: 'cancelled', periodEnd };
     } catch (err) {
-        const message = err instanceof Error ? err.message : 'Stripe error';
-        console.error('[membership-billing] cancel failed:', subscriptionId, message);
-        return { attempted: true, ok: false, error: message };
+        console.error('[membership-billing] cancel failed:', subscriptionId, err instanceof Error ? err.message : err);
+        return { attempted: true, ok: false, error: describeStripeError(err) };
     }
 }
 
@@ -141,9 +168,8 @@ export async function resumeStripeSubscription(
         }
         return { attempted: true, ok: true, account, action: 'nothing_to_do', periodEnd };
     } catch (err) {
-        const message = err instanceof Error ? err.message : 'Stripe error';
-        console.error('[membership-billing] resume failed:', subscriptionId, message);
-        return { attempted: true, ok: false, error: message };
+        console.error('[membership-billing] resume failed:', subscriptionId, err instanceof Error ? err.message : err);
+        return { attempted: true, ok: false, error: describeStripeError(err) };
     }
 }
 
@@ -209,9 +235,8 @@ export async function cancelOtherLiveSubscriptions(
     try {
         live = await listLiveSubscriptions(stripe, connectedAccountId);
     } catch (err) {
-        const message = err instanceof Error ? err.message : 'Stripe error';
-        console.error('[membership-billing] sweep could not list subscriptions:', message);
-        return { checked: false, handled: [], warning: message };
+        console.error('[membership-billing] sweep could not list subscriptions:', err instanceof Error ? err.message : err);
+        return { checked: false, handled: [], warning: describeStripeError(err) };
     }
 
     const opts: Stripe.RequestOptions = { stripeAccount: connectedAccountId };
@@ -231,9 +256,8 @@ export async function cancelOtherLiveSubscriptions(
             handled.push(sub.id);
         } catch (err) {
             if (isMissing(err)) continue;
-            const message = err instanceof Error ? err.message : 'Stripe error';
-            console.error('[membership-billing] sweep cancel failed:', sub.id, message);
-            return { checked: true, handled, error: message };
+            console.error('[membership-billing] sweep cancel failed:', sub.id, err instanceof Error ? err.message : err);
+            return { checked: true, handled, error: describeStripeError(err) };
         }
     }
     if (handled.length > 0) {
@@ -277,9 +301,9 @@ export async function cancelAllSubscriptionsForUser(
         admin.from('tenants').select('stripe_account_id').eq('id', tenantId).maybeSingle(),
         admin.from('memberships').select('stripe_subscription_id').eq('tenant_id', tenantId).eq('user_id', userId),
     ]);
-    const connectedAccountId: string | null = tenant?.stripe_account_id || null;
+    const connectedAccountId = realStripeId(tenant?.stripe_account_id);
     const ids = Array.from(new Set(
-        (rows || []).map(r => r.stripe_subscription_id as string | null).filter((id): id is string => !!id),
+        (rows || []).map(r => realStripeId(r.stripe_subscription_id as string | null)).filter((id): id is string => !!id),
     ));
     if (ids.length === 0 && !connectedAccountId) return { ok: true, cancelled: 0 };
 
@@ -340,10 +364,12 @@ export async function applyMembershipStatusChange(
         .select('stripe_account_id')
         .eq('id', tenantId)
         .maybeSingle();
-    const connectedAccountId: string | null = tenant?.stripe_account_id || null;
+    // Demo placeholders count as "no Stripe id": nothing to cancel, nothing to refuse
+    const connectedAccountId = realStripeId(tenant?.stripe_account_id);
+    const subId = realStripeId(membership.stripe_subscription_id);
+    const demo = isDemoStripeId(tenant?.stripe_account_id) || isDemoStripeId(membership.stripe_subscription_id);
 
     const today = new Date().toISOString().slice(0, 10);
-    const subId: string | null = membership.stripe_subscription_id || null;
     const patch: Record<string, unknown> = {};
     let stripe: StripeSyncResult | null = null;
     let note: string | undefined;
@@ -365,12 +391,18 @@ export async function applyMembershipStatusChange(
             return { ok: false, error: `Stripe refused to cancel another subscription held by this member: ${sweep.error}`, stripe };
         }
         note = cancellationNote(stripe, sweep);
+        if (demo && !note) note = `Membership marked cancelled. ${DEMO_NOTE}`;
         patch.status = target;
         // Re-running a cancellation (to re-check Stripe) keeps the original end date
         patch.end_date = membership.status === target && membership.end_date ? membership.end_date : today;
     } else if (target === 'cancel_at_period_end') {
         if (!subId) {
-            return { ok: false, error: 'This membership has no Stripe subscription — use Cancelled instead' };
+            return {
+                ok: false,
+                error: demo
+                    ? 'This demo membership has no real Stripe subscription, so there is no paid period to run to — use "Cancel now" instead'
+                    : 'This membership has no Stripe subscription — use Cancelled instead',
+            };
         }
         stripe = await cancelStripeSubscription(subId, connectedAccountId, 'period_end');
         if (!stripe.ok) {
@@ -427,7 +459,8 @@ export async function applyMembershipStatusChange(
     return {
         ok: true,
         status: patch.status as string,
-        end_date: (patch.end_date as string | null | undefined) ?? membership.end_date ?? null,
+        // A cleared end date (re-activated) must come back as null, not the old date
+        end_date: 'end_date' in patch ? (patch.end_date as string | null) : (membership.end_date ?? null),
         stripe,
         note,
     };

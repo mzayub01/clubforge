@@ -1199,6 +1199,7 @@ export default function AdminMembersPage() {
                                     {/* Delete Button */}
                                     <button
                                         onClick={() => {
+                                            setError('');
                                             setDeletingMember(member);
                                             setShowDeleteModal(true);
                                         }}
@@ -1622,6 +1623,14 @@ export default function AdminMembersPage() {
                                         </p>
                                     </div>
                                 )}
+
+                                {/* A failed save used to show only on the page behind this window */}
+                                {error && (
+                                    <div className="alert alert-error" role="alert" style={{ marginTop: 'var(--space-4)' }}>
+                                        <AlertCircle size={18} />
+                                        {error}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="modal-footer">
@@ -1687,6 +1696,12 @@ export default function AdminMembersPage() {
                             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-2)' }}>
                                 This will permanently remove their profile, membership, and all attendance records.
                             </p>
+                            {error && (
+                                <div className="alert alert-error" role="alert" style={{ marginTop: 'var(--space-4)' }}>
+                                    <AlertCircle size={18} />
+                                    {error}
+                                </div>
+                            )}
                         </div>
                         <div className="modal-footer" style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'flex-end' }}>
                             <button

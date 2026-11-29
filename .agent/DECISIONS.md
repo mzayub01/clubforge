@@ -324,6 +324,26 @@ earlier one running. Rules that follow:
   subscriptions were never cancelled. Billing check is how they get found.
 - Known gap (not fixed): checkout does not stop a member starting a second
   subscription for a membership that already has a live one.
+- **Demo placeholder ids count as "no Stripe id"** (2026-11-29). The seeded demo
+  club (`supabase/seed_demo_tenant.sql`) has made-up ids (`acct_demo_apex_mma_fake`,
+  `sub_demo_001`…). Stripe answers a made-up account with a 403 `account_invalid`,
+  which looks like a real refusal, so no membership on the demo club could be
+  cancelled or deleted. `isDemoStripeId()` / `realStripeId()` in
+  `membership-billing.ts` recognise `<prefix>_demo_…` (real Stripe ids never have
+  a second underscore) and skip Stripe; the admin is told nothing was changed in
+  Stripe. "End at period end" on the demo explains that there is no paid period.
+  Billing check reports the demo club as not connected. Seed new demo data with
+  the same `_demo_` shape.
+- Stripe's text for a permission error quotes the masked platform key and the
+  account id, so admins are shown "ClubForge cannot reach this club's Stripe
+  account" instead (`describeStripeError()`); the full text goes to the server log.
+- Known gap (not fixed): a real club whose Stripe account has been disconnected
+  gets that refusal on every cancellation, so its memberships cannot be marked
+  cancelled at all. Needs an owner decision (allow a record-only cancellation
+  with a clear warning?).
+- A failed status change must be visible where the admin is looking: both edit
+  windows and the delete window show the error inside the window, and the
+  Memberships page scrolls its result banner into view.
 - Verify Stripe code with `node scripts/test-billing-stripe.mjs` (runs the real
   library against the platform's TEST account using trial subscriptions) and
   `node scripts/test-billing-classify.mjs` (pure). Cancelling a subscription

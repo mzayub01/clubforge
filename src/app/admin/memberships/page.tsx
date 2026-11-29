@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Users, MapPin, Search, CheckCircle, XCircle, AlertCircle, Filter, Calendar, UserPlus, CreditCard, Ban, Receipt, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { BillingIssue, BillingTotals } from '@/lib/billing-classify';
 import { useGuardianContacts } from '@/hooks/useGuardianContacts';
@@ -99,6 +99,15 @@ export default function AdminMembershipsPage() {
     useEffect(() => {
         fetchData();
     }, []);
+
+    // The result of a status change is shown at the top of the page, which is
+    // off screen when the change was made further down the table. Bring it into view.
+    const noticeRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if ((error || success) && !showModal) {
+            noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, [error, success, showModal]);
 
     const fetchData = async () => {
         try {
@@ -424,19 +433,21 @@ export default function AdminMembershipsPage() {
                 </div>
             </div>
 
-            {error && (
-                <div className="alert alert-error" style={{ marginBottom: 'var(--space-4)' }}>
-                    <AlertCircle size={18} />
-                    {error}
-                </div>
-            )}
+            <div ref={noticeRef} aria-live="polite">
+                {error && (
+                    <div className="alert alert-error" role="alert" style={{ marginBottom: 'var(--space-4)' }}>
+                        <AlertCircle size={18} />
+                        {error}
+                    </div>
+                )}
 
-            {success && (
-                <div className="alert alert-success" style={{ marginBottom: 'var(--space-4)' }}>
-                    <CheckCircle size={18} />
-                    {success}
-                </div>
-            )}
+                {success && (
+                    <div className="alert alert-success" style={{ marginBottom: 'var(--space-4)' }}>
+                        <CheckCircle size={18} />
+                        {success}
+                    </div>
+                )}
+            </div>
 
             {/* Stats */}
             <div className="stats-grid" style={{ marginBottom: 'var(--space-6)' }}>
@@ -663,6 +674,13 @@ export default function AdminMembershipsPage() {
 
                         <form onSubmit={handleSubmit}>
                             <div className="modal-body">
+                                {/* A failed save used to show only on the page behind this window */}
+                                {error && (
+                                    <div className="alert alert-error" role="alert" style={{ marginBottom: 'var(--space-4)' }}>
+                                        <AlertCircle size={18} />
+                                        {error}
+                                    </div>
+                                )}
                                 {!editingMembership && (
                                     <div className="form-group">
                                         <label className="form-label">Member*</label>

@@ -13,7 +13,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStripeClient } from '@/lib/stripe';
-import { cancelStripeSubscription, listLiveSubscriptions } from '@/lib/membership-billing';
+import { cancelStripeSubscription, listLiveSubscriptions, realStripeId } from '@/lib/membership-billing';
 import {
     classifySubscriptions,
     type BillingIssue,
@@ -62,7 +62,8 @@ async function check(admin: SupabaseClient, tenantId: string): Promise<BillingCh
         .select('stripe_account_id')
         .eq('id', tenantId)
         .maybeSingle();
-    const account: string | null = tenant?.stripe_account_id || null;
+    // The demo club's placeholder account id counts as not connected
+    const account = realStripeId(tenant?.stripe_account_id);
     if (!account) return { ok: true, connected: false, totals: NO_TOTALS, issues: [], account };
 
     const stripe = getStripeClient();

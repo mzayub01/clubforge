@@ -126,7 +126,19 @@ into Cancelled; Reports churn and Finance count ended memberships properly;
 the connect webhook restores a membership when an overdue payment goes through.
 Rules in DECISIONS "Member categories".
 
+**Fixed 2026-11-29 (same day)**: cancelling a membership on the demo club (Apex)
+did nothing. Its Stripe ids are seeded placeholders, Stripe refused the lookup,
+and the record was deliberately left alone; the error was shown at the top of
+the page (off screen) or behind the edit window. Placeholder ids now skip
+Stripe, and errors show where the admin is looking. See DECISIONS "Membership
+status ↔ Stripe".
+
 **Found, not fixed (2026-11-29)**
+- A real club that disconnects Stripe from ClubForge cannot mark any membership
+  cancelled (Stripe refuses, the record is left alone). Owner decision: allow a
+  record-only cancellation with a warning to cancel in Stripe?
+- "End at period end" cannot be shown on the demo club (no real subscription,
+  so no paid period); it explains itself instead.
 - A member whose payment failed is shown the new-checkout flow on
   `/dashboard/membership` (no active membership → `CompletePaymentFlow`) and
   "Manage payment details" only appears on active memberships. Paying again

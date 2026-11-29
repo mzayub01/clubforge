@@ -135,8 +135,8 @@ status ↔ Stripe".
 
 **Found, not fixed (2026-11-29)**
 - A real club that disconnects Stripe from ClubForge cannot mark any membership
-  cancelled (Stripe refuses, the record is left alone). Owner decision: allow a
-  record-only cancellation with a warning to cancel in Stripe?
+  cancelled (Stripe refuses, the record is left alone). Owner decided
+  2026-11-29 to leave this as it is.
 - "End at period end" cannot be shown on the demo club (no real subscription,
   so no paid period); it explains itself instead.
 - A member whose payment failed is shown the new-checkout flow on

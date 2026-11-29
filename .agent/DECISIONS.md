@@ -337,10 +337,10 @@ earlier one running. Rules that follow:
 - Stripe's text for a permission error quotes the masked platform key and the
   account id, so admins are shown "ClubForge cannot reach this club's Stripe
   account" instead (`describeStripeError()`); the full text goes to the server log.
-- Known gap (not fixed): a real club whose Stripe account has been disconnected
-  gets that refusal on every cancellation, so its memberships cannot be marked
-  cancelled at all. Needs an owner decision (allow a record-only cancellation
-  with a clear warning?).
+- A real club whose Stripe account has been disconnected gets that refusal on
+  every cancellation, so its memberships cannot be marked cancelled. **Owner
+  decision 2026-11-29: leave it as it is** (no record-only cancellation). Do not
+  raise it again unless a club actually hits it.
 - A failed status change must be visible where the admin is looking: both edit
   windows and the delete window show the error inside the window, and the
   Memberships page scrolls its result banner into view.

@@ -38,20 +38,24 @@ const helpCategories: HelpCategory[] = [
         articles: [
             {
                 id: 'onboarding-wizard',
-                title: 'Completing the Setup Wizard',
-                content: `When you first sign up for ClubForge, the **Setup Wizard** will guide you through everything you need to get your club running.
+                title: 'Following the setup guide',
+                content: `When you first sign in, your dashboard shows a **setup guide**: a numbered list of what to do to get your club ready for members. One step is open at a time, with a button that takes you to the right page. Each step ticks itself off when it is done.
 
-**Step 1 — Club Profile**: Enter your club name, tagline, and contact details. Upload your logo (recommended 200×200px, PNG or SVG). Your club URL will be automatically generated based on your club name (e.g. \`your-club.clubforgehq.com\`).
+**1. Add your club's address**: so members know where to train. **Admin → Your Club → Locations**.
 
-**Step 2 — Add a Location**: Every club needs at least one location. Enter the address and any capacity limits. You can add more locations later from **Admin → Your Club → Locations**.
+**2. Add your membership prices**: what members pay each month, for example Adults £45 and Kids £30. **Admin → Your Club → Membership Plans**.
 
-**Step 3 — Create Membership Plans**: Set up the membership tiers you offer (e.g. "Adult Monthly", "Junior Pay-as-you-go"). You can specify pricing, billing intervals, and which locations each membership applies to.
+**3. Add your first class**: your weekly timetable. Members check in to a class and you see who came. **Admin → Your Club → Classes**.
 
-**Step 4 — Set Up Classes**: Create your class schedule — name, day, time, location, and capacity. You can assign instructors to classes once you've added them.
+**4. Set up belts and grades**: for most martial arts this is done for you from your club type. Clubs that do not grade are not asked.
 
-**Step 5 — Invite Your Team**: Add your instructors and coaches. They'll receive an invitation email and get their own instructor dashboard.
+**5. Add your logo**: it goes on your sign-in page and on emails to members. **Admin → Settings → Branding**.
 
-> **Tip**: You can also visit **Admin → Settings** at any time to revisit these steps.`,
+**6. Set up card payments**: connect Stripe so members can pay by card. Stripe asks for your bank details and ID, so allow about 10 minutes. **Admin → Settings → Payments**.
+
+**7. Invite your members**: send your joining link by WhatsApp or email, or print the QR code. **Admin → Members → Invite Members**.
+
+> **Tip**: You do not have to finish in one go. "Hide guide" tucks it away and "Show setup guide" on your dashboard brings it back.`,
                 tags: ['setup', 'onboarding', 'getting started', 'wizard', 'first time'],
             },
             {

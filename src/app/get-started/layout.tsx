@@ -1,22 +1,24 @@
 import { Metadata } from 'next';
 
+// Claims here must match the signup itself: a card IS taken at signup (charged
+// only after the 14-day trial) and there is no free tier.
 export const metadata: Metadata = {
-    title: 'Get Started Free — Set Up Your Club in Minutes',
-    description: 'Create your ClubForge account and start managing your martial arts club in minutes. Free setup, no credit card required. Belt tracking, class scheduling, membership management and more.',
+    title: 'Start Your Free Trial — Set Up Your Club in Minutes',
+    description: 'Create your ClubForge account and set up your club in a few minutes. Free for 14 days, not charged until your trial ends, cancel any time. Belt tracking, class scheduling, membership payments and more.',
     alternates: {
         canonical: 'https://clubforgehq.com/get-started',
     },
     openGraph: {
-        title: 'Get Started Free — ClubForge',
-        description: 'Set up your martial arts club management in minutes. Free tier available, no credit card required.',
+        title: 'Start Your Free Trial — ClubForge',
+        description: 'Set up your club on ClubForge in a few minutes. Free for 14 days, cancel any time.',
         url: 'https://clubforgehq.com/get-started',
     },
     keywords: [
         'ClubForge sign up',
         'martial arts software free trial',
-        'gym management software free',
+        'gym management software free trial',
         'start martial arts club software',
-        'free club management software',
+        'club management software',
     ],
 };
 

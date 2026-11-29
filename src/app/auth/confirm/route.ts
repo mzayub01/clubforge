@@ -30,7 +30,12 @@ export async function GET(request: NextRequest) {
     const isRecovery = type === 'recovery';
     const fallback = isRecovery ? RESET_PASSWORD_PATH : '/login';
     const next = safeNextPath(searchParams.get('next'), fallback);
-    const failure = () => NextResponse.redirect(new URL(`${fallback}?error=link_invalid`, origin));
+    // `onfail` (same-site path only) lets a caller choose where an expired link
+    // lands; club signup uses it to show the sign-in page with a welcome instead
+    // of an error.
+    const onFail = searchParams.get('onfail');
+    const failTarget = onFail && safeNextPath(onFail, '') ? safeNextPath(onFail, '') : `${fallback}?error=link_invalid`;
+    const failure = () => NextResponse.redirect(new URL(failTarget, origin));
 
     if (!tokenHash || !type || !OTP_TYPES.has(type)) {
         return failure();

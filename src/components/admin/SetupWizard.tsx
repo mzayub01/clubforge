@@ -1,20 +1,27 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+// ===============================================
+// ClubForge — Setup guide (admin dashboard)
+//
+// What a new club owner sees first. A numbered list in the order that works,
+// with ONE step open at a time: what to do, why, how long, and a button.
+// Steps and their ticks come from /api/admin/setup-progress (the club's real
+// data). Hiding the guide leaves a one-line bar so it can be brought back.
+// ===============================================
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-    CheckCircle, MapPin, CreditCard, Calendar,
-    Palette, PoundSterling, UserPlus, ChevronRight,
-    X, Sparkles, Loader2, PartyPopper, Award
-} from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
+import s from './SetupWizard.module.css';
 
 interface SetupStep {
     id: string;
     title: string;
-    description: string;
-    completed: boolean;
+    why: string;
+    cta: string;
     href: string;
-    icon: string;
+    minutes: number;
+    completed: boolean;
 }
 
 interface SetupData {
@@ -22,265 +29,146 @@ interface SetupData {
     completedCount: number;
     totalSteps: number;
     percentage: number;
+    minutesLeft: number;
     clubName: string;
     dismissed: boolean;
     allComplete: boolean;
+    acknowledged: boolean;
+    trialEndsAt: string | null;
 }
 
-const ICON_MAP: Record<string, React.ComponentType<{ size?: number; color?: string }>> = {
-    'check-circle': CheckCircle,
-    'map-pin': MapPin,
-    'credit-card': CreditCard,
-    'calendar': Calendar,
-    'palette': Palette,
-    'pound-sterling': PoundSterling,
-    'user-plus': UserPlus,
-    'award': Award,
-};
+const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const minutesText = (n: number) => (n <= 1 ? 'about a minute' : `about ${n} minutes`);
 
 export default function SetupWizard() {
     const [data, setData] = useState<SetupData | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [dismissed, setDismissed] = useState(false);
-    const [celebrating, setCelebrating] = useState(false);
+    const [hidden, setHidden] = useState(false);
+    const [justArrived, setJustArrived] = useState(false);
 
     useEffect(() => {
-        fetchProgress();
+        // "?welcome=1" is where signup lands a new owner
+        setJustArrived(new URLSearchParams(window.location.search).get('welcome') === '1');
+        fetch('/api/admin/setup-progress')
+            .then(res => (res.ok ? res.json() : null))
+            .then((json: SetupData | null) => {
+                if (!json?.steps) return;
+                setData(json);
+                setHidden(json.dismissed);
+            })
+            .catch(err => console.error('Failed to fetch setup progress:', err));
     }, []);
 
-    const fetchProgress = async () => {
-        try {
-            const res = await fetch('/api/admin/setup-progress');
-            const json = await res.json();
-            setData(json);
-            if (json.dismissed || json.allComplete) {
-                setDismissed(true);
-            }
-            // If just completed all, celebrate
-            if (json.allComplete && !json.dismissed) {
-                setCelebrating(true);
-                // Auto-dismiss after celebration
-                setTimeout(() => {
-                    handleDismiss('complete');
-                }, 5000);
-            }
-        } catch (err) {
-            console.error('Failed to fetch setup progress:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
+    const post = (action: 'dismiss' | 'reopen' | 'complete') =>
+        fetch('/api/admin/setup-progress', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action }),
+        }).catch(err => console.error('Failed to update setup guide:', err));
 
-    const handleDismiss = async (action: 'dismiss' | 'complete' = 'dismiss') => {
-        setDismissed(true);
-        try {
-            await fetch('/api/admin/setup-progress', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action }),
-            });
-        } catch (err) {
-            console.error('Failed to dismiss:', err);
-        }
-    };
+    if (!data) return null;
 
-    if (loading) return null;
-    if (dismissed || !data) return null;
+    // ---- Everything done: say so once, then get out of the way
+    if (data.allComplete) {
+        if (data.acknowledged || hidden) return null;
+        return (
+            <section className={s.guide} aria-label="Setup guide">
+                <h2 className={s.title}>{data.clubName} is ready for members</h2>
+                <p className={s.sub}>Everything is set up. Share your joining link whenever you are ready.</p>
+                <div className={s.readyActions}>
+                    <Link href="/admin/invite" className={s.action}>Invite members <ArrowRight size={16} aria-hidden="true" /></Link>
+                    <button type="button" className={s.hide} onClick={() => { setHidden(true); post('complete'); }}>Close</button>
+                </div>
+            </section>
+        );
+    }
 
-    // Find the next incomplete step
-    const nextStep = data.steps.find(s => !s.completed);
+    // ---- Hidden by the owner: keep a way back
+    if (hidden) {
+        return (
+            <div className={s.collapsed}>
+                <span><strong>Setup guide</strong> · {data.completedCount} of {data.totalSteps} done</span>
+                <button type="button" className={s.hide} onClick={() => { setHidden(false); post('reopen'); }}>Show setup guide</button>
+            </div>
+        );
+    }
+
+    const next = data.steps.find(step => !step.completed);
 
     return (
-        <div style={{
-            background: 'linear-gradient(135deg, rgba(197, 164, 86, 0.08) 0%, rgba(197, 164, 86, 0.03) 100%)',
-            border: '1px solid rgba(197, 164, 86, 0.2)',
-            borderRadius: 'var(--radius-xl)',
-            padding: 'var(--space-6)',
-            marginBottom: 'var(--space-6)',
-            position: 'relative',
-            overflow: 'hidden',
-        }}>
-            {/* Dismiss button */}
-            <button
-                onClick={() => handleDismiss()}
-                style={{
-                    position: 'absolute',
-                    top: 'var(--space-3)',
-                    right: 'var(--space-3)',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'var(--text-tertiary)',
-                    padding: 'var(--space-1)',
-                    borderRadius: 'var(--radius-md)',
-                }}
-                title="Dismiss setup wizard"
-            >
-                <X size={18} />
-            </button>
-
-            {/* Celebration overlay */}
-            {celebrating && (
-                <div style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: 'rgba(15, 23, 42, 0.95)',
-                    borderRadius: 'var(--radius-xl)',
-                    zIndex: 10,
-                    animation: 'fadeIn 0.3s ease',
-                }}>
-                    <PartyPopper size={48} color="var(--color-gold)" style={{ marginBottom: 'var(--space-4)' }} />
-                    <h3 style={{ fontSize: 'var(--text-xl)', fontWeight: '700', color: 'var(--color-gold)', margin: 0 }}>
-                        You&apos;re all set! 🎉
-                    </h3>
-                    <p style={{ color: 'var(--text-secondary)', marginTop: 'var(--space-2)' }}>
-                        Your club is ready to go. Time to grow!
-                    </p>
-                </div>
+        <section className={s.guide} aria-label="Setup guide">
+            {justArrived && (
+                <p className={s.welcome}>
+                    <strong>Welcome to ClubForge. {data.clubName} is set up.</strong>{' '}
+                    {data.trialEndsAt ? `Your free trial runs until ${longDate(data.trialEndsAt)}. ` : ''}
+                    Follow the steps below to get ready for your members.
+                </p>
             )}
 
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
-                <Sparkles size={20} color="var(--color-gold)" />
+            <div className={s.head}>
                 <div>
-                    <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: '700' }}>
-                        Set up {data.clubName}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-                        {data.completedCount} of {data.totalSteps} steps complete
+                    <h2 className={s.title}>Get {data.clubName} ready for members</h2>
+                    <p className={s.sub}>
+                        {data.completedCount} of {data.totalSteps} done
+                        {data.minutesLeft > 0 ? ` · ${minutesText(data.minutesLeft)} left` : ''}
+                        . Do them in order, or come back any time.
                     </p>
                 </div>
+                <button type="button" className={s.hide} onClick={() => { setHidden(true); post('dismiss'); }}>Hide guide</button>
             </div>
 
-            {/* Progress bar */}
-            <div style={{
-                height: '8px',
-                background: 'var(--bg-tertiary)',
-                borderRadius: 'var(--radius-full)',
-                marginBottom: 'var(--space-5)',
-                overflow: 'hidden',
-            }}>
-                <div style={{
-                    height: '100%',
-                    width: `${data.percentage}%`,
-                    background: 'linear-gradient(90deg, var(--color-gold), #ffd700)',
-                    borderRadius: 'var(--radius-full)',
-                    transition: 'width 0.5s ease',
-                }} />
+            <div className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={data.totalSteps} aria-valuenow={data.completedCount} aria-label="Setup progress">
+                <div className={s.barFill} style={{ width: `${Math.max(data.percentage, 4)}%` }} />
             </div>
 
-            {/* Steps */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                gap: 'var(--space-3)',
-            }}>
-                {data.steps.map((step) => {
-                    const Icon = ICON_MAP[step.icon] || CheckCircle;
-                    const isNext = nextStep?.id === step.id;
+            <ol className={s.steps}>
+                {data.steps.map((step, index) => {
+                    if (step.completed) {
+                        return (
+                            <li key={step.id} className={`${s.step} ${s.stepDone}`}>
+                                <div className={s.row}>
+                                    <span className={`${s.mark} ${s.markDone}`} aria-hidden="true"><Check size={16} /></span>
+                                    <div className={s.text}>
+                                        <p className={s.stepTitle}>{step.title}</p>
+                                        {step.id === 'grading' && <p className={s.why}>{step.why}</p>}
+                                    </div>
+                                    <span className={s.doneTag}>Done</span>
+                                </div>
+                            </li>
+                        );
+                    }
+
+                    if (next?.id === step.id) {
+                        return (
+                            <li key={step.id} className={`${s.step} ${s.next}`}>
+                                <div className={s.row}>
+                                    <span className={`${s.mark} ${s.markNext}`} aria-hidden="true">{index + 1}</span>
+                                    <div className={s.text}>
+                                        <p className={s.stepTitle}>{step.title}</p>
+                                        <p className={s.why}>{step.why}</p>
+                                    </div>
+                                </div>
+                                <div className={s.nextBody}>
+                                    <Link href={step.href} className={s.action}>{step.cta} <ArrowRight size={16} aria-hidden="true" /></Link>
+                                    <span className={s.time}>Takes {minutesText(step.minutes)}</span>
+                                </div>
+                            </li>
+                        );
+                    }
+
                     return (
-                        <Link
-                            key={step.id}
-                            href={step.href}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 'var(--space-3)',
-                                padding: 'var(--space-3) var(--space-4)',
-                                borderRadius: 'var(--radius-lg)',
-                                background: step.completed
-                                    ? 'rgba(34, 197, 94, 0.06)'
-                                    : isNext
-                                        ? 'rgba(197, 164, 86, 0.1)'
-                                        : 'var(--bg-secondary)',
-                                border: isNext
-                                    ? '1px solid rgba(197, 164, 86, 0.3)'
-                                    : '1px solid transparent',
-                                textDecoration: 'none',
-                                transition: 'all 0.2s ease',
-                                opacity: step.completed ? 0.7 : 1,
-                            }}
-                        >
-                            <div style={{
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: 'var(--radius-full)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                background: step.completed
-                                    ? 'var(--color-green)'
-                                    : isNext
-                                        ? 'rgba(197, 164, 86, 0.2)'
-                                        : 'var(--bg-tertiary)',
-                                flexShrink: 0,
-                            }}>
-                                {step.completed ? (
-                                    <CheckCircle size={18} color="white" />
-                                ) : (
-                                    <Icon size={18} color={isNext ? 'var(--color-gold)' : 'var(--text-tertiary)'} />
-                                )}
-                            </div>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                <p style={{
-                                    margin: 0,
-                                    fontWeight: '600',
-                                    fontSize: 'var(--text-sm)',
-                                    color: step.completed ? 'var(--text-secondary)' : 'var(--text-primary)',
-                                    textDecoration: step.completed ? 'line-through' : 'none',
-                                }}>
-                                    {step.title}
-                                </p>
-                                <p style={{
-                                    margin: 0,
-                                    fontSize: 'var(--text-xs)',
-                                    color: 'var(--text-tertiary)',
-                                }}>
-                                    {step.description}
-                                </p>
-                            </div>
-                            {!step.completed && (
-                                <ChevronRight size={16} color={isNext ? 'var(--color-gold)' : 'var(--text-tertiary)'} />
-                            )}
-                        </Link>
+                        <li key={step.id} className={s.step}>
+                            <Link href={step.href} className={s.row}>
+                                <span className={s.mark} aria-hidden="true">{index + 1}</span>
+                                <div className={s.text}>
+                                    <p className={s.stepTitle}>{step.title}</p>
+                                    <p className={s.why}>{step.why}</p>
+                                </div>
+                                <span className={s.go}><span>Start</span> <ArrowRight size={16} aria-hidden="true" /></span>
+                            </Link>
+                        </li>
                     );
                 })}
-            </div>
-
-            {/* CTA for next step */}
-            {nextStep && (
-                <div style={{ marginTop: 'var(--space-4)', textAlign: 'center' }}>
-                    <Link
-                        href={nextStep.href}
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 'var(--space-2)',
-                            padding: 'var(--space-2) var(--space-5)',
-                            background: 'var(--color-gold)',
-                            color: 'var(--color-black)',
-                            borderRadius: 'var(--radius-lg)',
-                            fontWeight: '700',
-                            fontSize: 'var(--text-sm)',
-                            textDecoration: 'none',
-                            transition: 'opacity 0.2s ease',
-                        }}
-                    >
-                        Continue Setup <ChevronRight size={16} />
-                    </Link>
-                </div>
-            )}
-
-            <style jsx>{`
-                @keyframes fadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-            `}</style>
-        </div>
+            </ol>
+        </section>
     );
 }

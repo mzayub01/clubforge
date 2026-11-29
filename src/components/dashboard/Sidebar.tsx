@@ -217,21 +217,8 @@ function CollapsibleSection({
                     {section.title}
                 </span>
 
-                {/* Item count badge (collapsed only) */}
-                {!isOpen && (
-                    <span style={{
-                        fontSize: '11px',
-                        fontWeight: '600',
-                        color: 'var(--text-tertiary)',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        padding: '2px 8px',
-                        borderRadius: '10px',
-                        lineHeight: '16px',
-                    }}>
-                        {section.links.length}
-                    </span>
-                )}
-
+                {/* No count here: "Members 5" (five menu items) read as five
+                    members on a brand-new club with none. The arrow says it opens. */}
                 <ChevronDown
                     size={16}
                     style={{

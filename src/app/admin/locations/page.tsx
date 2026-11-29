@@ -5,6 +5,9 @@ import { Plus, MapPin, Edit, Trash2, CheckCircle, AlertCircle } from 'lucide-rea
 import type { Location } from '@/lib/types';
 import ModalPortal from '@/components/admin/ModalPortal';
 
+/** Signup stores "TBC" for an address that was not given */
+const isPlaceholder = (value?: string | null) => !value || !value.trim() || value.trim().toUpperCase() === 'TBC';
+
 export default function AdminLocationsPage() {
     const [locations, setLocations] = useState<Location[]>([]);
     const [loading, setLoading] = useState(true);
@@ -54,9 +57,10 @@ export default function AdminLocationsPage() {
             setEditLocation(location);
             setFormData({
                 name: location.name,
-                address: location.address,
-                city: location.city,
-                postcode: location.postcode,
+                // Signup stores "TBC" when no address was given: start those boxes empty
+                address: isPlaceholder(location.address) ? '' : location.address,
+                city: isPlaceholder(location.city) ? '' : location.city,
+                postcode: isPlaceholder(location.postcode) ? '' : location.postcode,
                 description: location.description || '',
                 contact_email: location.contact_email || '',
                 contact_phone: location.contact_phone || '',
@@ -232,7 +236,20 @@ export default function AdminLocationsPage() {
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--space-2)', marginBottom: 'var(--space-3)', color: 'var(--text-secondary)' }}>
                                     <MapPin size={16} style={{ marginTop: '2px', flexShrink: 0 }} />
                                     <span style={{ fontSize: 'var(--text-sm)' }}>
-                                        {location.address}, {location.city}, {location.postcode}
+                                        {isPlaceholder(location.address) ? (
+                                            <>
+                                                No address yet.{' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openModal(location)}
+                                                    style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--color-gold-text)', textDecoration: 'underline', cursor: 'pointer' }}
+                                                >
+                                                    Add your address
+                                                </button>
+                                            </>
+                                        ) : (
+                                            [location.address, location.city, location.postcode].filter(part => !isPlaceholder(part)).join(', ')
+                                        )}
                                     </span>
                                 </div>
 

@@ -18,6 +18,13 @@ function LoginPageContent() {
     const isUpgraded = searchParams.get('upgraded') === 'true';
     const supabase = getSupabaseClient();
 
+    // A new club owner arriving from signup has their email filled in, so the
+    // only thing left to type is the password they chose a moment ago.
+    useEffect(() => {
+        const prefill = searchParams.get('email');
+        if (prefill) setEmail(prefill);
+    }, [searchParams]);
+
     // Tenant branding state
     const [tenantInfo, setTenantInfo] = useState<{
         name: string;
@@ -117,13 +124,12 @@ function LoginPageContent() {
                         marginBottom: 'var(--space-6)',
                         textAlign: 'center',
                     }}>
-                        <div style={{ fontSize: '2rem', marginBottom: 'var(--space-2)' }}>🎉</div>
-                        <h3 style={{ color: '#22c55e', margin: '0 0 var(--space-2) 0', fontSize: '1.1rem' }}>
-                            Welcome to ClubForge!
+                        <h3 style={{ color: 'var(--color-green-dark)', margin: '0 0 var(--space-2) 0', fontSize: '1.1rem' }}>
+                            Your club is ready
                         </h3>
-                        <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: 'var(--text-sm)', lineHeight: 1.5 }}>
-                            Your club has been created and your payment is confirmed.
-                            Your 14-day free trial is now active. Sign in below to get started!
+                        <p style={{ color: 'var(--text-primary)', margin: 0, fontSize: 'var(--text-sm)', lineHeight: 1.5 }}>
+                            Your 14-day free trial has started and nothing has been charged.
+                            Sign in with the email and password you just chose to start setting up.
                         </p>
                     </div>
                 )}
@@ -185,7 +191,7 @@ function LoginPageContent() {
                                 Sign in to {tenantInfo.name}
                             </h1>
                             <p style={{ color: 'var(--text-secondary)', marginTop: 'var(--space-2)' }}>
-                                Enter your member credentials
+                                {isOnboarded ? 'Use the email and password you just chose' : 'Enter your email and password'}
                             </p>
                         </>
                     ) : (

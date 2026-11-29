@@ -261,8 +261,8 @@ export default function AdminMembershipTypesPage() {
         <div>
             <div className="dashboard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
                 <div>
-                    <h1 className="dashboard-title">Membership Types</h1>
-                    <p className="dashboard-subtitle">Manage pricing tiers for each location</p>
+                    <h1 className="dashboard-title">Membership Plans</h1>
+                    <p className="dashboard-subtitle">The memberships people can buy, and what each one costs a month</p>
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
                     <select
@@ -288,7 +288,7 @@ export default function AdminMembershipTypesPage() {
                     </select>
                     <button className="btn btn-primary" onClick={() => openModal()}>
                         <Plus size={18} />
-                        Add Type
+                        Add plan
                     </button>
                 </div>
             </div>
@@ -307,13 +307,13 @@ export default function AdminMembershipTypesPage() {
             ) : membershipTypes.length === 0 ? (
                 <div className="glass-card" style={{ textAlign: 'center', padding: 'var(--space-12)' }}>
                     <CreditCard size={48} color="var(--text-tertiary)" style={{ margin: '0 auto var(--space-4)' }} />
-                    <h3 style={{ marginBottom: 'var(--space-2)' }}>No Membership Types Yet</h3>
+                    <h3 style={{ marginBottom: 'var(--space-2)' }}>No membership plans yet</h3>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-6)' }}>
-                        Create membership tiers for your locations (e.g., Kids, Teen, Adult).
+                        Add what your members pay each month, for example Adults £45 and Kids £30. You can add as many as you need.
                     </p>
                     <button className="btn btn-primary" onClick={() => openModal()}>
                         <Plus size={18} />
-                        Add First Type
+                        Add your first plan
                     </button>
                 </div>
             ) : (
@@ -469,7 +469,7 @@ export default function AdminMembershipTypesPage() {
                     <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
                         <div className="modal-header">
                             <h2 className="modal-title">
-                                {editItem ? 'Edit Membership Type' : 'Add Membership Type'}
+                                {editItem ? 'Edit membership plan' : 'Add a membership plan'}
                             </h2>
                             <button className="btn btn-ghost btn-icon" onClick={() => setShowModal(false)} aria-label="Close" title="Close">×</button>
                         </div>
@@ -482,6 +482,8 @@ export default function AdminMembershipTypesPage() {
                                     </div>
                                 )}
 
+                                {/* A club with one location is not asked to pick it */}
+                                {(locations.length !== 1 || formData.location_id !== locations[0]?.id) && (
                                 <div className="form-group">
                                     <label className="form-label">Location*</label>
                                     <select
@@ -496,15 +498,16 @@ export default function AdminMembershipTypesPage() {
                                         ))}
                                     </select>
                                 </div>
+                                )}
 
                                 <div className="form-group">
-                                    <label className="form-label">Name*</label>
+                                    <label className="form-label">Plan name*</label>
                                     <input
                                         type="text"
                                         className="form-input"
                                         value={formData.name}
                                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                        placeholder="e.g. U11 Kids Membership"
+                                        placeholder="e.g. Adults, or Kids under 11"
                                         required
                                     />
                                 </div>
@@ -531,7 +534,7 @@ export default function AdminMembershipTypesPage() {
                                             min="0"
                                             required
                                         />
-                                        <p className="form-hint">Enter 0 for free</p>
+                                        <p className="form-hint">Whole pounds. Enter 0 if it is free.</p>
                                     </div>
                                     <div className="form-group">
                                         <label className="form-label">Duration (days)</label>
@@ -570,8 +573,14 @@ export default function AdminMembershipTypesPage() {
                                     </div>
                                 </div>
 
+                                {/* Stripe price ids and multisite add-ons are for the few clubs that
+                                    need them: closed unless this plan already uses one. */}
+                                <details open={!!formData.stripe_price_id || formData.is_multisite} style={{ marginTop: 'var(--space-4)' }}>
+                                <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', padding: 'var(--space-2) 0' }}>
+                                    More options (most clubs can skip these)
+                                </summary>
                                 {/* Stripe Integration */}
-                                <div className="form-group" style={{ marginTop: 'var(--space-4)', padding: 'var(--space-4)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-lg)' }}>
+                                <div className="form-group" style={{ marginTop: 'var(--space-3)', padding: 'var(--space-4)', background: 'var(--bg-secondary)', borderRadius: 'var(--radius-lg)' }}>
                                     <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
                                         <CreditCard size={16} color="var(--color-gold)" />
                                         Stripe Price ID
@@ -583,7 +592,9 @@ export default function AdminMembershipTypesPage() {
                                         onChange={(e) => setFormData({ ...formData, stripe_price_id: e.target.value })}
                                         placeholder="price_1234..."
                                     />
-                                    <p className="form-hint">Link to a Stripe Price for payment processing{formData.is_multisite ? ' (required for multisite tiers)' : ' (optional)'}</p>
+                                    <p className="form-hint">{formData.is_multisite
+                                        ? 'Required for multisite add-ons: paste the Price ID from your Stripe dashboard.'
+                                        : 'Leave this empty. Members are charged the monthly price above. Only fill it in if you have already set this price up in Stripe yourself.'}</p>
                                 </div>
 
                                 {/* Multisite Toggle */}
@@ -603,13 +614,14 @@ export default function AdminMembershipTypesPage() {
                                         </div>
                                     </label>
                                 </div>
+                                </details>
                             </div>
                             <div className="modal-footer">
                                 <button type="button" className="btn btn-ghost" onClick={() => setShowModal(false)}>
                                     Cancel
                                 </button>
                                 <button type="submit" className="btn btn-primary">
-                                    {editItem ? 'Save Changes' : 'Create Type'}
+                                    {editItem ? 'Save Changes' : 'Add plan'}
                                 </button>
                             </div>
                         </form>

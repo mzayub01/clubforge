@@ -68,12 +68,12 @@ const PLANS: {
   {
     tier: 'starter', name: 'Starter', forWho: 'For new and small clubs.',
     points: ['Up to 150 members', '1 location', 'Scheduling, attendance and belts', 'Stripe payments'],
-    cta: 'Start free trial', href: '/get-started',
+    cta: 'Start free trial', href: '/get-started?plan=starter',
   },
   {
     tier: 'pro', name: 'Pro', forWho: 'For established clubs ready to grow.',
     points: ['Up to 750 members', '3 locations', 'Video library and events', 'Advanced reports, priority support'],
-    cta: 'Start free trial', href: '/get-started',
+    cta: 'Start free trial', href: '/get-started?plan=pro',
   },
   {
     tier: 'elite', name: 'Elite', forWho: 'For large academies and franchises.',

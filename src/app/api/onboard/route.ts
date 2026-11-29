@@ -6,6 +6,43 @@ import { getStripePriceId, TRIAL_DURATION_DAYS } from '@/lib/stripe-plans';
 import { rateLimit } from '@/lib/rate-limit';
 import { getRankPreset } from '@/lib/rank-presets';
 import { defaultWelcomeCopy } from '@/lib/welcome-email-copy';
+import { slugify, slugProblem, slugProblemMessage } from '@/lib/club-slug';
+
+// Club types that do not grade with belts. Belt tracking starts switched off
+// for them (Admin -> Grading Settings turns it on), so a yoga studio is not
+// asked to "configure grading" and its members are not shown a white belt.
+const NO_BELT_CLUB_TYPES: ReadonlySet<string> = new Set(['boxing', 'wrestling', 'crossfit', 'dance', 'swimming', 'yoga']);
+
+const PLAN_IDS: ReadonlySet<string> = new Set(['starter', 'pro', 'elite']);
+
+/**
+ * Where the new owner lands after the card step: signed in, on their own club
+ * address. Sessions are per sub-domain, so without this they were sent to a
+ * sign-in page and asked for the password they had chosen two minutes earlier.
+ * The link is a one-time token (same mechanism as password links, verified by
+ * /auth/confirm). If it has expired by the time they finish, they get the
+ * sign-in page with their email filled in instead.
+ */
+async function ownerLandingUrl(
+    supabase: ReturnType<typeof createAdminClient>,
+    email: string,
+    tenantUrl: string,
+): Promise<string> {
+    const signInPage = `/login?onboarded=true&email=${encodeURIComponent(email)}`;
+    try {
+        const { data, error } = await supabase.auth.admin.generateLink({ type: 'magiclink', email });
+        const token = data?.properties?.hashed_token;
+        if (error || !token) {
+            console.error('[Onboard] Could not create sign-in link:', error?.message || 'no token');
+            return `${tenantUrl}${signInPage}`;
+        }
+        const params = new URLSearchParams({ token_hash: token, type: 'magiclink', next: '/admin?welcome=1', onfail: signInPage });
+        return `${tenantUrl}/auth/confirm?${params.toString()}`;
+    } catch (err) {
+        console.error('[Onboard] Sign-in link error:', err);
+        return `${tenantUrl}${signInPage}`;
+    }
+}
 
 // -----------------------------------------------
 // clubType → rank preset IDs mapping
@@ -117,27 +154,29 @@ export async function POST(request: NextRequest) {
         const body: OnboardRequest = await request.json();
 
         // -----------------------------------------------
-        // Validation
+        // Validation. Every message is written for a club owner and names the
+        // field as the form does; `field` lets the form take them back to it.
         // -----------------------------------------------
-        const required = ['firstName', 'lastName', 'email', 'password', 'clubName', 'slug', 'plan'];
-        for (const field of required) {
-            if (!(body as unknown as Record<string, unknown>)[field]) {
-                return NextResponse.json({ error: `Missing required field: ${field} ` }, { status: 400 });
-            }
-        }
+        const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+        body.firstName = text(body.firstName);
+        body.lastName = text(body.lastName);
+        body.email = text(body.email).toLowerCase();
+        body.clubName = text(body.clubName);
+        body.phone = text(body.phone);
+        body.clubType = text(body.clubType) || 'other';
+        // The address is always derived, never trusted as typed
+        body.slug = slugify(text(body.slug) || body.clubName);
+        if (body.billingInterval !== 'annual') body.billingInterval = 'monthly';
+        const invalid = (error: string, field: string, status = 400) => NextResponse.json({ error, field }, { status });
 
-        if (body.password.length < 8) {
-            return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
-        }
-
-        // Validate slug format (lowercase, alphanumeric, hyphens)
-        const slugRegex = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
-        if (!slugRegex.test(body.slug)) {
-            return NextResponse.json(
-                { error: 'Slug must be 3-50 characters, lowercase, alphanumeric and hyphens only' },
-                { status: 400 }
-            );
-        }
+        if (!body.firstName) return invalid('Please enter your first name.', 'firstName');
+        if (!body.lastName) return invalid('Please enter your last name.', 'lastName');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return invalid('Please enter a valid email address.', 'email');
+        if (typeof body.password !== 'string' || body.password.length < 8) return invalid('Your password needs at least 8 characters.', 'password');
+        if (!body.clubName) return invalid('Please enter your club\'s name.', 'clubName');
+        if (!PLAN_IDS.has(body.plan)) return invalid('Please choose a plan.', 'plan');
+        const problem = slugProblem(body.slug);
+        if (problem) return invalid(slugProblemMessage(problem), 'slug');
 
         const supabase = createAdminClient();
 
@@ -148,10 +187,10 @@ export async function POST(request: NextRequest) {
             .from('tenants')
             .select('id')
             .eq('slug', body.slug)
-            .single();
+            .maybeSingle();
 
         if (existingTenant) {
-            return NextResponse.json({ error: 'This URL is already taken. Please choose a different one.' }, { status: 409 });
+            return invalid('Another club already uses that web address. Please choose a different one.', 'slug', 409);
         }
 
         // -----------------------------------------------
@@ -170,10 +209,14 @@ export async function POST(request: NextRequest) {
 
         if (authError || !authData.user) {
             console.error('Auth error:', authError);
-            const message = authError?.message?.includes('already been registered')
-                ? 'An account with this email already exists. Please log in instead.'
-                : 'Failed to create account. Please try again.';
-            return NextResponse.json({ error: message }, { status: 400 });
+            if (authError?.message?.includes('already been registered')) {
+                return NextResponse.json({
+                    error: 'You already have a ClubForge account with this email address. Sign in to carry on, or use a different email.',
+                    field: 'email',
+                    code: 'email_exists',
+                }, { status: 409 });
+            }
+            return NextResponse.json({ error: 'We could not create your account just now. Please try again in a moment.' }, { status: 400 });
         }
 
         const userId = authData.user.id;
@@ -195,12 +238,15 @@ export async function POST(request: NextRequest) {
                     trial_ends_at: trialEndsAt,
                     onboarding_completed: false,
                     contact_email: body.clubEmail || body.email,
-                    contact_phone: body.clubPhone ? `${body.clubDialCode || ''}${body.clubPhone}` : (body.phone ? `${body.dialCode || ''}${body.phone}` : ''),
+                    // The owner's own mobile stays on their profile. It is not copied here,
+                    // because the club's contact number can be shown to members.
+                    contact_phone: body.clubPhone ? `${body.clubDialCode || ''}${body.clubPhone}` : '',
                     settings: {
                         club_type: body.clubType,
                         billing_interval: body.billingInterval,
                         country: body.countryCode || 'GB',
                         timezone: body.timezone || 'Europe/London',
+                        ...(NO_BELT_CLUB_TYPES.has(body.clubType) ? { belt_progress_enabled: false } : {}),
                     },
                 })
                 .select('id')
@@ -423,6 +469,9 @@ export async function POST(request: NextRequest) {
             const platformUrl = isLocal
                 ? 'http://localhost:3000'
                 : 'https://clubforgehq.com';
+            // Signed in and on their own club address, wherever the card step leads
+            const landingUrl = await ownerLandingUrl(supabase, body.email, tenantUrl);
+            const trialEndText = new Date(trialEndsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
             if (stripe) {
                 try {
@@ -458,8 +507,15 @@ export async function POST(request: NextRequest) {
                                     plan: body.plan,
                                 },
                             },
-                            success_url: `${tenantUrl}/login?onboarded=true`,
-                            cancel_url: `${platformUrl}/get-started?step=4`,
+                            // Reassurance at the moment of typing a card number
+                            custom_text: {
+                                submit: {
+                                    message: `You will not be charged today. Your free trial runs until ${trialEndText}, and you can cancel any time before then.`,
+                                },
+                            },
+                            success_url: landingUrl,
+                            // The form picks the owner up where they left off (see /get-started)
+                            cancel_url: `${platformUrl}/get-started?card=back`,
                             metadata: {
                                 tenant_id: tenant.id,
                                 type: 'platform_subscription',
@@ -497,7 +553,9 @@ export async function POST(request: NextRequest) {
                 stripeCustomerId,
                 stripeCheckoutUrl,
                 trialEndsAt,
-                redirectUrl: stripeCheckoutUrl || `${tenantUrl}/admin`,
+                clubUrl: tenantUrl,
+                // No card step (Stripe not configured): straight into the club, signed in
+                redirectUrl: stripeCheckoutUrl || landingUrl,
             });
 
         } catch (provisioningError) {
@@ -509,8 +567,9 @@ export async function POST(request: NextRequest) {
 
     } catch (error) {
         console.error('Onboarding error:', error);
+        // Never show a club owner a database message
         return NextResponse.json(
-            { error: error instanceof Error ? error.message : 'Onboarding failed. Please try again.' },
+            { error: 'Something went wrong while creating your club. Nothing has been charged. Please try again, or email support@clubforgehq.com and we will set it up with you.' },
             { status: 500 }
         );
     }

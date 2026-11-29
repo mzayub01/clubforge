@@ -19,6 +19,35 @@
       for one affected member's email and the time they tried.
 
 **Owner actions still pending**
+- [ ] **Pricing page shows prices Stripe does not charge (2026-11-29).** Plans
+      are billed in pounds; for a card in another currency Stripe converts at
+      its own rate (test run: Starter shown as AED 195.12, the site's fixed
+      table says AED 189). `/pricing` and `CurrencyPrice` still show the fixed
+      local table (`src/lib/currency-config.ts`). Either show pounds to
+      everyone, or create real per-currency prices in Stripe to match the
+      table. Signup now shows pounds with a note.
+- [ ] **Club billing status is wrong for every existing club (2026-11-29).**
+      The webhook that should mark a club "active" after the card step never
+      worked (it wrote a column that does not exist), so 27 of 29 clubs read
+      "trialing", 26 with the trial date passed. Fixed for new signups from this
+      release. Existing clubs need setting by hand in Platform → Tenants, and
+      **any club that paid for a plan upgrade never received the new plan**:
+      check Stripe for upgrade payments and set those clubs' tier.
+- [ ] **Delete the two test clubs made for the signup review (2026-11-29):**
+      `zz-onboarding-test-1129` and `zz-onboarding-test-two-delete-me`
+      (owners `onboarding-test-20261129@example.com` / `…20261129b@…`), unless
+      the clean-up at the end of that session removed them. Each also has a
+      Stripe TEST-mode customer.
+- [ ] **Decide: which plan is preselected at signup (2026-11-29).** It is Pro
+      (£129), as before. The price is now spelled out before the card page, but
+      a nervous owner may prefer Starter preselected. One-line change in
+      `src/app/get-started/page.tsx` (`EMPTY.plan`).
+- [ ] **Check once in production (2026-11-29):** sign a real club up end to
+      end (or ask the next real signup): the card page shows "You will not be
+      charged today…", finishing it lands signed in on the club's dashboard,
+      the welcome email arrives with the club's own address, and Platform →
+      Tenants shows the club as active. None of this can be run from the dev
+      machine (test Stripe key, no webhook).
 - [ ] **HaMeem: check the "Payment failed" list (2026-11-29).** Members → Payment
       Due → "payment failed" listed 8 people on 2026-11-29. Until this release a
       member whose card retry succeeded stayed "pending" for good, so some of
@@ -125,6 +154,29 @@ reminder button only appears where a payment can be chased; "Inactive" folded
 into Cancelled; Reports churn and Finance count ended memberships properly;
 the connect webhook restores a membership when an overdue payment goes through.
 Rules in DECISIONS "Member categories".
+
+**Shipped 2026-11-29**: club signup and first-run review ahead of the
+marketing campaign. Signup cut from 5 steps to 3 plus the card page, in plain
+words, working with Enter and autofill, valid web address every time, no dead
+end after backing out of the card page, owner lands signed in. New numbered
+setup guide on the dashboard. Two billing bugs found on the way and fixed (see
+owner actions). Rules in DECISIONS "Club signup and first run".
+
+**Found, not fixed (2026-11-29, signup review)**
+- A club that never completes the card page can still sign in and use the
+  product: nothing checks `trial_ends_at` (`getTrialStatus()` is unused). So
+  "card at signup" is not enforced, and nothing happens when a trial ends.
+- No email is sent when the club is created, only when the card step
+  completes. An owner who abandons the card page has no record of their club's
+  address.
+- Settings → Plan shows the raw status word ("trialing") and one button for
+  both "upgrade" and "manage billing"; `/api/stripe/upgrade` and the admin
+  layouts still resolve the club from the user's membership row (#4).
+- Class and location forms were not reworked; "MULTISITE" shows on a
+  single-location club's card; the dashboard's zero-filled stat cards sit under
+  the guide for a brand-new club.
+- `settings.country` is written at signup but read nowhere; signup no longer
+  asks for it (defaults to GB).
 
 **Fixed 2026-11-29 (same day)**: cancelling a membership on the demo club (Apex)
 did nothing. Its Stripe ids are seeded placeholders, Stripe refused the lookup,

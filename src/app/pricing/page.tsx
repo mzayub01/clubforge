@@ -217,7 +217,7 @@ export default async function PricingPage() {
                                 <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
                                     For new and small clubs getting started.
                                 </p>
-                                <Link href="/get-started" className="btn btn-outline" style={{ width: '100%', marginBottom: 'var(--space-6)', color: 'var(--color-gold-text)' }}>
+                                <Link href="/get-started?plan=starter" className="btn btn-outline" style={{ width: '100%', marginBottom: 'var(--space-6)', color: 'var(--color-gold-text)' }}>
                                     Start Free Trial
                                 </Link>
                                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
@@ -256,7 +256,7 @@ export default async function PricingPage() {
                                 <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-6)' }}>
                                     For established clubs ready to scale.
                                 </p>
-                                <Link href="/get-started" className="btn btn-primary" style={{ width: '100%', marginBottom: 'var(--space-6)' }}>
+                                <Link href="/get-started?plan=pro" className="btn btn-primary" style={{ width: '100%', marginBottom: 'var(--space-6)' }}>
                                     Start Free Trial <ArrowRight size={16} />
                                 </Link>
                                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>

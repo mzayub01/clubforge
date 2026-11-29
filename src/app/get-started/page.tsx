@@ -1,93 +1,33 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+// ===============================================
+// ClubForge - Club owner signup
+//
+// Three short steps, then the card page:
+//   1 You  ->  2 Your club  ->  3 Plan  ->  (Stripe) Card details
+//
+// Written for club owners who do not sign up for software often:
+//  - only what is needed to create the club is asked here; the address, logo
+//    and so on are collected by the setup guide once they are in
+//  - the club's web address is worked out from its name and fixed for them
+//    if it is taken; they never have to know what a "slug" is
+//  - every step is a real <form> (Enter works, browsers can fill it in) and
+//    each problem is shown next to the field it belongs to
+//  - nothing typed is lost by going back, and backing out of the card page
+//    offers to carry on rather than "this email already exists"
+// ===============================================
+
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import {
-    User, Building2, MapPin, CreditCard, Rocket,
-    ArrowRight, ArrowLeft, Check, Eye, EyeOff,
-    AlertCircle, Loader2, Sparkles, ChevronDown
-} from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
+import { clubHost, cleanSlugInput, slugify, slugProblem, slugProblemMessage } from '@/lib/club-slug';
+import { CURRENCIES, PRICING, detectCurrency, type CurrencyCode } from '@/lib/currency-config';
+import s from './get-started.module.css';
 
 // -----------------------------------------------
-// Countries (flag, ISO-2, dial code, currency, sample postal code)
+// Options
 // -----------------------------------------------
-const COUNTRIES = [
-    { flag: '🇬🇧', code: 'GB', name: 'United Kingdom', dial: '+44', currency: '£', postalLabel: 'Postcode', postalPlaceholder: 'SW1A 1AA' },
-    { flag: '🇺🇸', code: 'US', name: 'United States', dial: '+1', currency: '$', postalLabel: 'ZIP Code', postalPlaceholder: '10001' },
-    { flag: '🇨🇦', code: 'CA', name: 'Canada', dial: '+1', currency: 'C$', postalLabel: 'Postal Code', postalPlaceholder: 'K1A 0B1' },
-    { flag: '🇦🇺', code: 'AU', name: 'Australia', dial: '+61', currency: 'A$', postalLabel: 'Postcode', postalPlaceholder: '2000' },
-    { flag: '🇮🇪', code: 'IE', name: 'Ireland', dial: '+353', currency: '€', postalLabel: 'Eircode', postalPlaceholder: 'D02 AF30' },
-    { flag: '🇩🇪', code: 'DE', name: 'Germany', dial: '+49', currency: '€', postalLabel: 'PLZ', postalPlaceholder: '10115' },
-    { flag: '🇫🇷', code: 'FR', name: 'France', dial: '+33', currency: '€', postalLabel: 'Code Postal', postalPlaceholder: '75001' },
-    { flag: '🇪🇸', code: 'ES', name: 'Spain', dial: '+34', currency: '€', postalLabel: 'Código Postal', postalPlaceholder: '28001' },
-    { flag: '🇮🇹', code: 'IT', name: 'Italy', dial: '+39', currency: '€', postalLabel: 'CAP', postalPlaceholder: '00100' },
-    { flag: '🇳🇱', code: 'NL', name: 'Netherlands', dial: '+31', currency: '€', postalLabel: 'Postcode', postalPlaceholder: '1011 AA' },
-    { flag: '🇧🇪', code: 'BE', name: 'Belgium', dial: '+32', currency: '€', postalLabel: 'Postcode', postalPlaceholder: '1000' },
-    { flag: '🇵🇹', code: 'PT', name: 'Portugal', dial: '+351', currency: '€', postalLabel: 'Código Postal', postalPlaceholder: '1000-001' },
-    { flag: '🇦🇹', code: 'AT', name: 'Austria', dial: '+43', currency: '€', postalLabel: 'PLZ', postalPlaceholder: '1010' },
-    { flag: '🇨🇭', code: 'CH', name: 'Switzerland', dial: '+41', currency: 'CHF', postalLabel: 'PLZ', postalPlaceholder: '8001' },
-    { flag: '🇸🇪', code: 'SE', name: 'Sweden', dial: '+46', currency: 'kr', postalLabel: 'Postnummer', postalPlaceholder: '111 22' },
-    { flag: '🇳🇴', code: 'NO', name: 'Norway', dial: '+47', currency: 'kr', postalLabel: 'Postnummer', postalPlaceholder: '0150' },
-    { flag: '🇩🇰', code: 'DK', name: 'Denmark', dial: '+45', currency: 'kr', postalLabel: 'Postnummer', postalPlaceholder: '1050' },
-    { flag: '🇫🇮', code: 'FI', name: 'Finland', dial: '+358', currency: '€', postalLabel: 'Postinumero', postalPlaceholder: '00100' },
-    { flag: '🇵🇱', code: 'PL', name: 'Poland', dial: '+48', currency: 'zł', postalLabel: 'Kod Pocztowy', postalPlaceholder: '00-001' },
-    { flag: '🇨🇿', code: 'CZ', name: 'Czech Republic', dial: '+420', currency: 'Kč', postalLabel: 'PSČ', postalPlaceholder: '110 00' },
-    { flag: '🇳🇿', code: 'NZ', name: 'New Zealand', dial: '+64', currency: 'NZ$', postalLabel: 'Postcode', postalPlaceholder: '6011' },
-    { flag: '🇿🇦', code: 'ZA', name: 'South Africa', dial: '+27', currency: 'R', postalLabel: 'Postal Code', postalPlaceholder: '2000' },
-    { flag: '🇸🇬', code: 'SG', name: 'Singapore', dial: '+65', currency: 'S$', postalLabel: 'Postal Code', postalPlaceholder: '049318' },
-    { flag: '🇦🇪', code: 'AE', name: 'UAE', dial: '+971', currency: 'AED', postalLabel: 'P.O. Box', postalPlaceholder: '12345' },
-    { flag: '🇸🇦', code: 'SA', name: 'Saudi Arabia', dial: '+966', currency: 'SAR', postalLabel: 'Postal Code', postalPlaceholder: '11564' },
-    { flag: '🇯🇵', code: 'JP', name: 'Japan', dial: '+81', currency: '¥', postalLabel: 'Postal Code', postalPlaceholder: '100-0001' },
-    { flag: '🇰🇷', code: 'KR', name: 'South Korea', dial: '+82', currency: '₩', postalLabel: 'Postal Code', postalPlaceholder: '04524' },
-    { flag: '🇮🇳', code: 'IN', name: 'India', dial: '+91', currency: '₹', postalLabel: 'PIN Code', postalPlaceholder: '110001' },
-    { flag: '🇧🇷', code: 'BR', name: 'Brazil', dial: '+55', currency: 'R$', postalLabel: 'CEP', postalPlaceholder: '01001-000' },
-    { flag: '🇲🇽', code: 'MX', name: 'Mexico', dial: '+52', currency: 'MX$', postalLabel: 'Código Postal', postalPlaceholder: '06600' },
-    { flag: '🇵🇰', code: 'PK', name: 'Pakistan', dial: '+92', currency: 'Rs', postalLabel: 'Postal Code', postalPlaceholder: '44000' },
-    { flag: '🇹🇷', code: 'TR', name: 'Turkey', dial: '+90', currency: '₺', postalLabel: 'Posta Kodu', postalPlaceholder: '34000' },
-    { flag: '🇪🇬', code: 'EG', name: 'Egypt', dial: '+20', currency: 'E£', postalLabel: 'Postal Code', postalPlaceholder: '11511' },
-    { flag: '🇳🇬', code: 'NG', name: 'Nigeria', dial: '+234', currency: '₦', postalLabel: 'Postal Code', postalPlaceholder: '100001' },
-    { flag: '🇰🇪', code: 'KE', name: 'Kenya', dial: '+254', currency: 'KSh', postalLabel: 'Postal Code', postalPlaceholder: '00100' },
-    { flag: '🇲🇾', code: 'MY', name: 'Malaysia', dial: '+60', currency: 'RM', postalLabel: 'Postcode', postalPlaceholder: '50000' },
-    { flag: '🇵🇭', code: 'PH', name: 'Philippines', dial: '+63', currency: '₱', postalLabel: 'ZIP Code', postalPlaceholder: '1000' },
-    { flag: '🇹🇭', code: 'TH', name: 'Thailand', dial: '+66', currency: '฿', postalLabel: 'Postal Code', postalPlaceholder: '10100' },
-    { flag: '🇶🇦', code: 'QA', name: 'Qatar', dial: '+974', currency: 'QR', postalLabel: 'Postal Code', postalPlaceholder: '00000' },
-    { flag: '🇰🇼', code: 'KW', name: 'Kuwait', dial: '+965', currency: 'KD', postalLabel: 'Postal Code', postalPlaceholder: '13001' },
-    { flag: '🇧🇭', code: 'BH', name: 'Bahrain', dial: '+973', currency: 'BD', postalLabel: 'Postal Code', postalPlaceholder: '199' },
-];
-
-// -----------------------------------------------
-// Types
-// -----------------------------------------------
-
-interface FormData {
-    // Step 1
-    firstName: string;
-    lastName: string;
-    email: string;
-    password: string;
-    phone: string;
-    dialCode: string;
-    countryCode: string;
-    // Step 2
-    clubName: string;
-    slug: string;
-    clubType: string;
-    // Step 3
-    address: string;
-    city: string;
-    postcode: string;
-    clubPhone: string;
-    clubDialCode: string;
-    clubEmail: string;
-    timezone: string;
-    // Step 4
-    plan: 'starter' | 'pro' | 'elite';
-    billingInterval: 'monthly' | 'annual';
-    // Step 5
-    termsAccepted: boolean;
-}
 
 const CLUB_TYPES = [
     { value: 'bjj', label: 'Brazilian Jiu-Jitsu' },
@@ -96,833 +36,642 @@ const CLUB_TYPES = [
     { value: 'taekwondo', label: 'Taekwondo' },
     { value: 'judo', label: 'Judo' },
     { value: 'boxing', label: 'Boxing' },
+    { value: 'muay_thai', label: 'Muay Thai / Kickboxing' },
     { value: 'wrestling', label: 'Wrestling' },
-    { value: 'muay_thai', label: 'Muay Thai' },
-    { value: 'crossfit', label: 'CrossFit' },
-    { value: 'dance', label: 'Dance Studio' },
-    { value: 'swimming', label: 'Swimming Club' },
-    { value: 'yoga', label: 'Yoga Studio' },
-    { value: 'other', label: 'Other' },
+    { value: 'crossfit', label: 'CrossFit / Fitness' },
+    { value: 'yoga', label: 'Yoga or Pilates' },
+    { value: 'dance', label: 'Dance' },
+    { value: 'swimming', label: 'Swimming' },
+    { value: 'other', label: 'Something else' },
 ];
 
-const PLANS = [
+type PlanId = 'starter' | 'pro' | 'elite';
+type Interval = 'monthly' | 'annual';
+
+// Same wording as the homepage pricing section: only things the product does.
+const PLANS: { id: PlanId; name: string; forWho: string; points: string[]; recommended?: boolean }[] = [
     {
-        id: 'starter' as const,
-        name: 'Starter',
-        monthlyPrice: 39,
-        annualPrice: 31,
-        description: 'For new and small clubs',
-        features: ['Up to 150 members', '1 location', 'Up to 5 events', 'Stripe billing', 'Belt progression', 'Basic reports'],
+        id: 'starter', name: 'Starter', forWho: 'For new and small clubs.',
+        points: ['Up to 150 members', '1 location', 'Scheduling, attendance and belts', 'Stripe payments'],
     },
     {
-        id: 'pro' as const,
-        name: 'Pro',
-        monthlyPrice: 129,
-        annualPrice: 103,
-        description: 'For established clubs scaling up',
-        features: ['Up to 750 members', '3 locations', '50 events · 30 videos', 'Events & ticketing', 'Video library', 'Advanced reports'],
-        popular: true,
+        id: 'pro', name: 'Pro', forWho: 'For established clubs ready to grow.', recommended: true,
+        points: ['Up to 750 members', '3 locations', 'Video library and events', 'Advanced reports, priority support'],
     },
     {
-        id: 'elite' as const,
-        name: 'Elite',
-        monthlyPrice: 349,
-        annualPrice: 279,
-        description: 'For large academies & franchises',
-        features: ['Unlimited members', 'Unlimited locations', 'Unlimited events & videos', 'Custom domain', 'White-label', 'API access & SLA'],
+        id: 'elite', name: 'Elite', forWho: 'For large academies and franchises.',
+        points: ['Unlimited members and locations', 'Unlimited events and videos', 'Your club on its own domain', 'Dedicated support'],
     },
 ];
 
-const STEPS = [
-    { icon: User, label: 'Your Details' },
-    { icon: Building2, label: 'Your Club' },
-    { icon: MapPin, label: 'Location' },
-    { icon: CreditCard, label: 'Choose Plan' },
-    { icon: Rocket, label: 'Launch' },
-];
+const STEPS = ['You', 'Your club', 'Plan', 'Card details'];
+
+// -----------------------------------------------
+// Form state
+// -----------------------------------------------
+
+interface SignupForm {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password: string;
+    phone: string;
+    clubName: string;
+    slug: string;
+    clubType: string;
+    plan: PlanId;
+    billingInterval: Interval;
+    termsAccepted: boolean;
+}
+
+type Field = keyof SignupForm;
+
+const EMPTY: SignupForm = {
+    firstName: '', lastName: '', email: '', password: '', phone: '',
+    clubName: '', slug: '', clubType: 'bjj',
+    plan: 'pro', billingInterval: 'monthly', termsAccepted: false,
+};
+
+/** Which step a field lives on, so a problem found later can take the owner back to it. */
+const FIELD_STEP: Partial<Record<Field, number>> = {
+    firstName: 1, lastName: 1, email: 1, password: 1, phone: 1,
+    clubName: 2, slug: 2, clubType: 2,
+    plan: 3, billingInterval: 3, termsAccepted: 3,
+};
+
+type SlugState =
+    | { status: 'idle' | 'checking' | 'available' }
+    | { status: 'unavailable'; message: string; suggestion: string | null };
+
+/** A club that was created but whose owner has not been through the card page yet. */
+interface PendingClub {
+    clubName: string;
+    slug: string;
+    checkoutUrl: string;
+    createdAt: number;
+}
+
+const DRAFT_KEY = 'clubforge_signup_draft';
+const PENDING_KEY = 'clubforge_signup_pending';
+const CHECKOUT_VALID_MS = 23 * 60 * 60 * 1000; // Stripe keeps a card page open for 24 hours
+
+const store = {
+    read<T>(key: string): T | null {
+        try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) as T : null; } catch { return null; }
+    },
+    write(key: string, value: unknown) {
+        try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: carry on without it */ }
+    },
+    clear(key: string) {
+        try { sessionStorage.removeItem(key); } catch { /* nothing to clear */ }
+    },
+};
+
+const money = (currency: CurrencyCode, amount: number) => {
+    const info = CURRENCIES[currency];
+    return `${info.symbol}${new Intl.NumberFormat(info.locale, { maximumFractionDigits: 0 }).format(amount)}`;
+};
 
 // -----------------------------------------------
 // Component
 // -----------------------------------------------
 
 export default function GetStartedPage() {
-    const router = useRouter();
     const [step, setStep] = useState(1);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [form, setForm] = useState<SignupForm>(EMPTY);
+    const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+    const [notice, setNotice] = useState<{ text: string; signIn?: boolean } | null>(null);
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
-    const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
-    const [slugChecking, setSlugChecking] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [checkingStep, setCheckingStep] = useState(false);
 
-    const [form, setForm] = useState<FormData>({
-        firstName: '',
-        lastName: '',
-        email: '',
-        password: '',
-        phone: '',
-        dialCode: '+44',
-        countryCode: 'GB',
-        clubName: '',
-        slug: '',
-        clubType: 'bjj',
-        address: '',
-        city: '',
-        postcode: '',
-        clubPhone: '',
-        clubDialCode: '+44',
-        clubEmail: '',
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/London',
-        plan: 'pro',
-        billingInterval: 'monthly',
-        termsAccepted: false,
-    });
+    const [slugEdited, setSlugEdited] = useState(false);     // owner typed their own address
+    const [editingSlug, setEditingSlug] = useState(false);   // the address box is open
+    const [slugState, setSlugState] = useState<SlugState>({ status: 'idle' });
+    const [slugNote, setSlugNote] = useState('');            // "we picked a different one for you"
 
-    // Derive country info from selected countryCode
-    const selectedCountry = COUNTRIES.find(c => c.code === form.countryCode) || COUNTRIES[0];
+    const [currency, setCurrency] = useState<CurrencyCode>('GBP');
+    const [pending, setPending] = useState<PendingClub | null>(null);
+    const [restored, setRestored] = useState(false);
 
-    // Auto-generate slug from club name
+    const cardRef = useRef<HTMLDivElement>(null);
+    const titleRef = useRef<HTMLHeadingElement>(null);
+
+    // ---- Restore: a draft, a club waiting for its card step, a plan chosen on the pricing page
     useEffect(() => {
-        if (form.clubName && !form.slug) {
-            const generated = form.clubName
-                .toLowerCase()
-                .replace(/[^a-z0-9\s-]/g, '')
-                .replace(/\s+/g, '-')
-                .replace(/-+/g, '-')
-                .slice(0, 50);
-            updateField('slug', generated);
-        }
-    }, [form.clubName]);
+        setCurrency(detectCurrency());
 
-    // Check slug availability with debounce
+        const waiting = store.read<PendingClub>(PENDING_KEY);
+        if (waiting?.checkoutUrl && Date.now() - waiting.createdAt < CHECKOUT_VALID_MS) setPending(waiting);
+        else if (waiting) store.clear(PENDING_KEY);
+
+        const draft = store.read<{ form: Partial<SignupForm>; step: number; slugEdited: boolean }>(DRAFT_KEY);
+        const params = new URLSearchParams(window.location.search);
+        const plan = params.get('plan');
+        const billing = params.get('billing');
+
+        setForm(prev => ({
+            ...prev,
+            ...(draft?.form || {}),
+            password: '',
+            termsAccepted: false,
+            ...(plan === 'starter' || plan === 'pro' || plan === 'elite' ? { plan } : {}),
+            ...(billing === 'annual' || billing === 'monthly' ? { billingInterval: billing } : {}),
+        }));
+        if (draft?.slugEdited) setSlugEdited(true);
+        // The password is never stored, so a restored draft resumes no later than step 1's password
+        setRestored(true);
+    }, []);
+
+    // ---- Keep a draft (never the password) so a refresh or a wrong tap loses nothing
     useEffect(() => {
-        if (!form.slug || form.slug.length < 3) {
-            setSlugAvailable(null);
-            return;
-        }
+        if (!restored) return;
+        const { password: _password, termsAccepted: _terms, ...safe } = form;
+        store.write(DRAFT_KEY, { form: safe, step, slugEdited });
+    }, [form, step, slugEdited, restored]);
 
-        const timer = setTimeout(async () => {
-            setSlugChecking(true);
-            try {
-                const res = await fetch(`/api/check-slug?slug=${encodeURIComponent(form.slug)}`);
-                const data = await res.json();
-                setSlugAvailable(data.available);
-            } catch {
-                setSlugAvailable(null);
-            } finally {
-                setSlugChecking(false);
-            }
-        }, 500);
-
-        return () => clearTimeout(timer);
-    }, [form.slug]);
-
-    const updateField = (field: keyof FormData, value: string | boolean) => {
+    const set = <K extends Field>(field: K, value: SignupForm[K]) => {
         setForm(prev => ({ ...prev, [field]: value }));
-        setError('');
+        setErrors(prev => (prev[field] ? { ...prev, [field]: undefined } : prev));
+        setNotice(null);
     };
 
-    // -----------------------------------------------
-    // Validation
-    // -----------------------------------------------
+    // ---- Club name drives the web address until the owner chooses their own
+    const onClubName = (value: string) => {
+        setForm(prev => ({ ...prev, clubName: value, slug: slugEdited ? prev.slug : slugify(value) }));
+        setErrors(prev => ({ ...prev, clubName: undefined, slug: undefined }));
+        setSlugNote('');
+        setNotice(null);
+    };
 
-    const validateStep = (s: number): string | null => {
-        switch (s) {
-            case 1:
-                if (!form.firstName.trim()) return 'First name is required';
-                if (!form.lastName.trim()) return 'Last name is required';
-                if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) return 'Valid email is required';
-                if (form.password.length < 8) return 'Password must be at least 8 characters';
-                return null;
-            case 2:
-                if (!form.clubName.trim()) return 'Club name is required';
-                if (!form.slug.trim() || form.slug.length < 3) return 'Club URL must be at least 3 characters';
-                if (!/^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(form.slug)) return 'Club URL can only contain lowercase letters, numbers, and hyphens';
-                if (slugAvailable === false) return 'This URL is already taken';
-                return null;
-            case 3:
-                // Address is optional during onboarding
-                return null;
-            case 4:
-                if (!form.plan) return 'Please select a plan';
-                return null;
-            case 5:
-                if (!form.termsAccepted) return 'You must accept the Terms of Service';
-                return null;
+    const checkSlug = useCallback(async (slug: string): Promise<SlugState> => {
+        const problem = slugProblem(slug);
+        if (problem === 'too_short' || problem === 'invalid') {
+            return { status: 'unavailable', message: slugProblemMessage(problem), suggestion: null };
         }
-        return null;
-    };
-
-    const nextStep = () => {
-        const err = validateStep(step);
-        if (err) {
-            setError(err);
-            return;
+        try {
+            const res = await fetch(`/api/check-slug?slug=${encodeURIComponent(slug)}`);
+            const data = await res.json();
+            if (data.available) return { status: 'available' };
+            return { status: 'unavailable', message: data.message || 'Another club already uses that web address.', suggestion: data.suggestion || null };
+        } catch {
+            // Could not check: do not block. The server checks again when the club is created.
+            return { status: 'available' };
         }
-        setError('');
-        setStep(prev => Math.min(prev + 1, 5));
+    }, []);
+
+    // ---- Check the address as it changes. If the one WE generated is taken, quietly pick a free one.
+    useEffect(() => {
+        const slug = slugify(form.slug);
+        if (slug.length < 3) { setSlugState({ status: 'idle' }); return; }
+        setSlugState({ status: 'checking' });
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            const result = await checkSlug(slug);
+            if (cancelled) return;
+            if (result.status === 'unavailable' && result.suggestion && !slugEdited) {
+                setSlugNote(`${clubHost(slug)} is already used by another club, so we picked this one for you.`);
+                setForm(prev => ({ ...prev, slug: result.suggestion as string }));
+                return; // the new address is checked by the next run of this effect
+            }
+            setSlugState(result);
+        }, 450);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [form.slug, slugEdited, checkSlug]);
+
+    // ---- Moving between steps: top of the card, focus on the heading for screen readers
+    const goTo = (next: number) => {
+        setStep(next);
+        setNotice(null);
+        requestAnimationFrame(() => {
+            cardRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+            titleRef.current?.focus({ preventScroll: true });
+        });
     };
 
-    const prevStep = () => {
-        setError('');
-        setStep(prev => Math.max(prev - 1, 1));
+    const showErrors = (found: Partial<Record<Field, string>>) => {
+        setErrors(found);
+        const first = Object.keys(found)[0] as Field | undefined;
+        if (!first) return;
+        const target = FIELD_STEP[first];
+        if (target && target !== step) setStep(target);
+        requestAnimationFrame(() => {
+            if (first === 'slug') setEditingSlug(true);
+            document.getElementById(`gs-${first}`)?.focus();
+        });
     };
 
-    // -----------------------------------------------
-    // Submit
-    // -----------------------------------------------
+    // ---- Step 1
+    const submitYou = (e: React.FormEvent) => {
+        e.preventDefault();
+        const found: Partial<Record<Field, string>> = {};
+        if (!form.firstName.trim()) found.firstName = 'Please enter your first name.';
+        if (!form.lastName.trim()) found.lastName = 'Please enter your last name.';
+        if (!form.email.trim()) found.email = 'Please enter your email address.';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) found.email = 'That email address does not look right. Please check it.';
+        if (!form.password) found.password = 'Please choose a password.';
+        else if (form.password.length < 8) found.password = `Your password needs at least 8 characters (it has ${form.password.length}).`;
+        if (Object.keys(found).length) return showErrors(found);
+        goTo(2);
+    };
 
-    const handleSubmit = async () => {
-        const err = validateStep(5);
-        if (err) {
-            setError(err);
-            return;
+    // ---- Step 2
+    const submitClub = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (checkingStep) return;
+        const slug = slugify(form.slug || form.clubName);
+        const found: Partial<Record<Field, string>> = {};
+        if (!form.clubName.trim()) found.clubName = 'Please enter your club\'s name.';
+        else {
+            const problem = slugProblem(slug);
+            if (problem) found.slug = slugProblemMessage(problem);
+        }
+        if (Object.keys(found).length) return showErrors(found);
+
+        // Make sure the address is free before moving on, so it cannot fail at the very end
+        setCheckingStep(true);
+        let result = await checkSlug(slug);
+        let finalSlug = slug;
+        if (result.status === 'unavailable' && result.suggestion && !slugEdited) {
+            setSlugNote(`${clubHost(slug)} is already used by another club, so we picked this one for you.`);
+            finalSlug = result.suggestion;
+            result = { status: 'available' };
+        }
+        setCheckingStep(false);
+        setForm(prev => ({ ...prev, slug: finalSlug }));
+        setSlugState(result);
+        if (result.status === 'unavailable') return showErrors({ slug: result.message });
+        setEditingSlug(false);
+        goTo(3);
+    };
+
+    // ---- Step 3: create the club, then on to the card page
+    const submitPlan = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (submitting) return;
+        if (!form.termsAccepted) return showErrors({ termsAccepted: 'Please tick the box to agree to the terms.' });
+        if (!form.password) {
+            // Came back after a refresh: the password is never stored
+            return showErrors({ password: 'Please enter your password again. We do not keep it while you are signing up.' });
         }
 
-        setIsSubmitting(true);
-        setError('');
-
+        setSubmitting(true);
+        setNotice(null);
         try {
             const res = await fetch('/api/onboard', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(form),
+                body: JSON.stringify({
+                    firstName: form.firstName, lastName: form.lastName, email: form.email, password: form.password, phone: form.phone,
+                    clubName: form.clubName, slug: slugify(form.slug || form.clubName), clubType: form.clubType,
+                    plan: form.plan, billingInterval: form.billingInterval,
+                    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/London',
+                }),
             });
-
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
 
             if (!res.ok) {
-                throw new Error(data.error || 'Something went wrong');
+                setSubmitting(false);
+                const field = data.field as Field | undefined;
+                if (data.code === 'email_exists') {
+                    setNotice({ text: 'You already have a ClubForge account with this email address.', signIn: true });
+                    return showErrors({ email: 'This email already has an account. Sign in, or use a different email.' });
+                }
+                if (field && FIELD_STEP[field]) return showErrors({ [field]: data.error || 'Please check this.' });
+                setNotice({ text: data.error || 'Something went wrong while creating your club. Nothing has been charged. Please try again.' });
+                return;
             }
 
-            // Success! Redirect to Stripe Checkout (for payment method collection)
-            // or to tenant subdomain login if Stripe isn't configured
+            const next: string | undefined = data.stripeCheckoutUrl || data.redirectUrl;
+            store.clear(DRAFT_KEY);
             if (data.stripeCheckoutUrl) {
-                window.location.href = data.stripeCheckoutUrl;
-            } else if (data.redirectUrl) {
-                window.location.href = data.redirectUrl;
-            } else {
-                // Fallback: redirect to tenant subdomain login
-                const tenantUrl = `https://${data.slug}.clubforgehq.com`;
-                window.location.href = `${tenantUrl}/login?onboarded=true`;
+                store.write(PENDING_KEY, {
+                    clubName: form.clubName.trim(), slug: data.slug, checkoutUrl: data.stripeCheckoutUrl, createdAt: Date.now(),
+                } satisfies PendingClub);
             }
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to create your club. Please try again.');
-        } finally {
-            setIsSubmitting(false);
+            // Stay "busy" until the browser leaves, so a second click cannot create a second club
+            window.location.assign(next || `https://${clubHost(data.slug)}/login?onboarded=true`);
+        } catch {
+            setSubmitting(false);
+            setNotice({ text: 'We could not reach ClubForge. Check your internet connection and try again. Nothing has been charged.' });
         }
     };
 
     // -----------------------------------------------
-    // Shared styles
+    // Pieces
     // -----------------------------------------------
 
-    const inputStyle: React.CSSProperties = {
-        width: '100%',
-        padding: 'var(--space-3) var(--space-4)',
-        background: 'var(--bg-secondary)',
-        border: '1px solid var(--border-light)',
-        borderRadius: 'var(--radius-lg)',
-        color: 'var(--text-primary)',
-        fontSize: 'var(--text-base)',
-        outline: 'none',
-        transition: 'border-color 0.2s ease',
-    };
+    const errorFor = (field: Field) => errors[field]
+        ? <p className={s.fieldError} id={`gs-${field}-error`} role="alert"><AlertCircle size={16} aria-hidden="true" />{errors[field]}</p>
+        : null;
 
-    const labelStyle: React.CSSProperties = {
-        display: 'block',
-        fontSize: 'var(--text-sm)',
-        fontWeight: '500',
-        color: 'var(--text-secondary)',
-        marginBottom: 'var(--space-1)',
-    };
+    const inputProps = (field: Field) => ({
+        id: `gs-${field}`,
+        name: field,
+        className: `${s.input} ${errors[field] ? s.inputInvalid : ''}`,
+        'aria-invalid': errors[field] ? true : undefined,
+        'aria-describedby': errors[field] ? `gs-${field}-error` : undefined,
+    });
 
-    const fieldGroupStyle: React.CSSProperties = {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-4)',
-    };
+    const slug = slugify(form.slug);
+    // Plans are priced and billed in pounds. Stripe converts on the card page for
+    // cards in another currency, at its own rate, so a fixed local price here
+    // would not match what the owner is then asked to pay.
+    const prices = PRICING.GBP;
+    const payingFromAbroad = currency !== 'GBP';
+    const chosen = PLANS.find(p => p.id === form.plan) || PLANS[0];
+    const perMonth = prices[chosen.id][form.billingInterval];
+    const yearly = prices[chosen.id].annual * 12;
 
-    // -----------------------------------------------
-    // Render Steps
-    // -----------------------------------------------
-
-    // Reusable phone input with country code dropdown
-    const renderPhoneInput = (phoneField: 'phone' | 'clubPhone', dialField: 'dialCode' | 'clubDialCode', label: string, required = false) => (
-        <div>
-            <label style={labelStyle}>{label}{required ? ' *' : ''}</label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-                <div style={{ position: 'relative', minWidth: '110px' }}>
-                    <select
-                        value={form[dialField]}
-                        onChange={e => updateField(dialField, e.target.value)}
-                        style={{
-                            ...inputStyle,
-                            paddingRight: '28px',
-                            appearance: 'none',
-                            cursor: 'pointer',
-                            fontSize: 'var(--text-sm)',
-                        }}
-                    >
-                        {COUNTRIES.map(c => (
-                            <option key={c.code + c.dial} value={c.dial}>{c.flag} {c.dial}</option>
-                        ))}
-                    </select>
-                    <ChevronDown size={14} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-tertiary)' }} />
-                </div>
-                <input
-                    style={{ ...inputStyle, flex: 1 }}
-                    type="tel"
-                    value={form[phoneField]}
-                    onChange={e => updateField(phoneField, e.target.value)}
-                    placeholder="7xxx xxx xxx"
-                />
-            </div>
-        </div>
+    const header = (
+        <>
+            <Link href="/" className={s.logo} aria-label="ClubForge home">
+                <Image src="/logo-clubforge-final-dark.svg" alt="ClubForge" width={170} height={44} priority />
+            </Link>
+        </>
     );
 
-    const renderStep1 = () => (
-        <div style={fieldGroupStyle}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-                <div>
-                    <label style={labelStyle}>First Name *</label>
-                    <input style={inputStyle} value={form.firstName}
-                        onChange={e => updateField('firstName', e.target.value)} placeholder="John" autoFocus />
-                </div>
-                <div>
-                    <label style={labelStyle}>Last Name *</label>
-                    <input style={inputStyle} value={form.lastName}
-                        onChange={e => updateField('lastName', e.target.value)} placeholder="Smith" />
-                </div>
-            </div>
-
-            <div>
-                <label style={labelStyle}>Email *</label>
-                <input style={inputStyle} type="email" value={form.email}
-                    onChange={e => updateField('email', e.target.value)} placeholder="you@yourclub.com" />
-            </div>
-
-            <div>
-                <label style={labelStyle}>Password *</label>
-                <div style={{ position: 'relative' }}>
-                    <input style={inputStyle} type={showPassword ? 'text' : 'password'} value={form.password}
-                        onChange={e => updateField('password', e.target.value)} placeholder="Minimum 8 characters" />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)}
-                        style={{
-                            position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-                            background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)'
-                        }}>
-                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                </div>
-            </div>
-
-            {renderPhoneInput('phone', 'dialCode', 'Phone')}
-        </div>
-    );
-
-    const renderStep2 = () => (
-        <div style={fieldGroupStyle}>
-            <div>
-                <label style={labelStyle}>Club Name *</label>
-                <input style={inputStyle} value={form.clubName}
-                    onChange={e => { updateField('clubName', e.target.value); updateField('slug', ''); }}
-                    placeholder="e.g. Ironmonger BJJ" autoFocus />
-            </div>
-
-            <div>
-                <label style={labelStyle}>Club URL *</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-                    <input
-                        style={{ ...inputStyle, borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRight: 'none' }}
-                        value={form.slug}
-                        onChange={e => updateField('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                        placeholder="ironmonger-bjj"
-                    />
-                    <span style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        background: 'var(--bg-primary)',
-                        border: '1px solid var(--border-light)',
-                        borderTopRightRadius: 'var(--radius-lg)',
-                        borderBottomRightRadius: 'var(--radius-lg)',
-                        color: 'var(--text-tertiary)',
-                        fontSize: 'var(--text-sm)',
-                        whiteSpace: 'nowrap',
-                    }}>
-                        .clubforgehq.com
-                    </span>
-                </div>
-                {form.slug.length >= 3 && (
-                    <div style={{ marginTop: 'var(--space-2)', fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                        {slugChecking ? (
-                            <><Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> <span style={{ color: 'var(--text-tertiary)' }}>Checking...</span></>
-                        ) : slugAvailable === true ? (
-                            <><Check size={14} color="var(--color-green)" /> <span style={{ color: 'var(--color-green)' }}>Available!</span></>
-                        ) : slugAvailable === false ? (
-                            <><AlertCircle size={14} color="var(--color-red)" /> <span style={{ color: 'var(--color-red)' }}>Already taken</span></>
-                        ) : null}
-                    </div>
-                )}
-            </div>
-
-            <div>
-                <label style={labelStyle}>Club Type *</label>
-                <select style={inputStyle} value={form.clubType} onChange={e => updateField('clubType', e.target.value)}>
-                    {CLUB_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-            </div>
-        </div>
-    );
-
-    const renderStep3 = () => (
-        <div style={fieldGroupStyle}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-2)' }}>
-                You can add or update these details later from settings.
-            </p>
-
-            {/* Country picker */}
-            <div>
-                <label style={labelStyle}>Country *</label>
-                <div style={{ position: 'relative' }}>
-                    <select
-                        value={form.countryCode}
-                        onChange={e => {
-                            const c = COUNTRIES.find(c => c.code === e.target.value);
-                            if (c) {
-                                updateField('countryCode', c.code);
-                                updateField('dialCode', c.dial);
-                                updateField('clubDialCode', c.dial);
-                            }
-                        }}
-                        style={{ ...inputStyle, appearance: 'none', cursor: 'pointer', paddingRight: '36px' }}
-                    >
-                        {COUNTRIES.map(c => (
-                            <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
-                        ))}
-                    </select>
-                    <ChevronDown size={16} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-tertiary)' }} />
-                </div>
-            </div>
-
-            <div>
-                <label style={labelStyle}>Street Address</label>
-                <input style={inputStyle} value={form.address}
-                    onChange={e => updateField('address', e.target.value)} placeholder="123 Main Street" autoFocus />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-                <div>
-                    <label style={labelStyle}>City</label>
-                    <input style={inputStyle} value={form.city}
-                        onChange={e => updateField('city', e.target.value)} placeholder="City" />
-                </div>
-                <div>
-                    <label style={labelStyle}>{selectedCountry.postalLabel}</label>
-                    <input style={inputStyle} value={form.postcode}
-                        onChange={e => updateField('postcode', e.target.value)} placeholder={selectedCountry.postalPlaceholder} />
-                </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-                {renderPhoneInput('clubPhone', 'clubDialCode', 'Club Phone')}
-                <div>
-                    <label style={labelStyle}>Club Email</label>
-                    <input style={inputStyle} type="email" value={form.clubEmail}
-                        onChange={e => updateField('clubEmail', e.target.value)} placeholder="info@yourclub.com" />
-                </div>
-            </div>
-
-            {/* Auto-detected timezone */}
-            <div>
-                <label style={labelStyle}>Timezone</label>
-                <input
-                    style={{ ...inputStyle, color: 'var(--text-secondary)', background: 'var(--bg-secondary)' }}
-                    value={form.timezone}
-                    readOnly
-                />
-                <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', margin: '4px 0 0' }}>
-                    Auto-detected from your browser. Used for class scheduling.
-                </p>
-            </div>
-        </div>
-    );
-
-    const renderStep4 = () => {
-        const selectedPlan = PLANS.find(p => p.id === form.plan);
+    // ---- Came back from the card page: carry on, do not start again
+    if (pending) {
         return (
-            <div style={fieldGroupStyle}>
-                {/* Billing toggle */}
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
-                    <button
-                        onClick={() => updateField('billingInterval', 'monthly')}
-                        style={{
-                            padding: 'var(--space-2) var(--space-4)',
-                            borderRadius: 'var(--radius-full)',
-                            border: 'none',
-                            background: form.billingInterval === 'monthly' ? 'var(--color-gold)' : 'var(--bg-secondary)',
-                            color: form.billingInterval === 'monthly' ? 'var(--color-black)' : 'var(--text-secondary)',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            fontSize: 'var(--text-sm)',
-                        }}
-                    >
-                        Monthly
-                    </button>
-                    <button
-                        onClick={() => updateField('billingInterval', 'annual')}
-                        style={{
-                            padding: 'var(--space-2) var(--space-4)',
-                            borderRadius: 'var(--radius-full)',
-                            border: 'none',
-                            background: form.billingInterval === 'annual' ? 'var(--color-gold)' : 'var(--bg-secondary)',
-                            color: form.billingInterval === 'annual' ? 'var(--color-black)' : 'var(--text-secondary)',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            fontSize: 'var(--text-sm)',
-                        }}
-                    >
-                        Annual <span style={{ color: form.billingInterval === 'annual' ? 'var(--color-black)' : 'var(--color-green)', fontWeight: '700' }}>Save 20%</span>
-                    </button>
-                </div>
-
-                {/* Plan cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
-                    {PLANS.map(plan => {
-                        const isSelected = form.plan === plan.id;
-                        const price = form.billingInterval === 'annual' ? plan.annualPrice : plan.monthlyPrice;
-                        return (
-                            <div
-                                key={plan.id}
-                                onClick={() => updateField('plan', plan.id)}
-                                style={{
-                                    padding: 'var(--space-5)',
-                                    borderRadius: 'var(--radius-xl)',
-                                    background: isSelected ? 'rgba(197, 164, 86, 0.1)' : 'var(--bg-secondary)',
-                                    border: isSelected ? '2px solid var(--color-gold)' : '2px solid var(--border-light)',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.2s ease',
-                                    position: 'relative',
-                                }}
-                            >
-                                {plan.popular && (
-                                    <div style={{
-                                        position: 'absolute',
-                                        top: '-10px',
-                                        left: '50%',
-                                        transform: 'translateX(-50%)',
-                                        padding: '2px 12px',
-                                        background: 'var(--color-gold)',
-                                        color: 'var(--color-black)',
-                                        fontSize: '11px',
-                                        fontWeight: '700',
-                                        borderRadius: 'var(--radius-full)',
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.5px',
-                                    }}>
-                                        Most Popular
-                                    </div>
-                                )}
-
-                                <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: '700', margin: 0, marginBottom: 'var(--space-1)' }}>
-                                    {plan.name}
-                                </h3>
-
-                                <div style={{ marginBottom: 'var(--space-3)' }}>
-                                    <span style={{ fontSize: 'var(--text-2xl)', fontWeight: '800', color: isSelected ? 'var(--color-gold)' : 'var(--text-primary)' }}>
-                                        {selectedCountry.currency}{price}
-                                    </span>
-                                    <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>/mo</span>
-                                </div>
-
-                                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)' }}>
-                                    {plan.description}
-                                </p>
-
-                                <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: 'var(--text-sm)' }}>
-                                    {plan.features.map((f, i) => (
-                                        <li key={i} style={{
-                                            display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-                                            color: 'var(--text-secondary)', marginBottom: '4px',
-                                        }}>
-                                            <Check size={14} color="var(--color-green)" />
-                                            {f}
-                                        </li>
-                                    ))}
-                                </ul>
-
-                                {isSelected && (
-                                    <div style={{
-                                        marginTop: 'var(--space-3)',
-                                        textAlign: 'center',
-                                        color: 'var(--color-gold)',
-                                        fontWeight: '600',
-                                        fontSize: 'var(--text-sm)',
-                                    }}>
-                                        ✓ Selected
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-
-                <p style={{ textAlign: 'center', fontSize: 'var(--text-sm)', color: 'var(--text-tertiary)', marginTop: 'var(--space-2)' }}>
-                    All plans include a 14-day free trial. Cancel anytime.
-                </p>
-            </div>
-        );
-    };
-
-    const renderStep5 = () => {
-        const selectedPlan = PLANS.find(p => p.id === form.plan)!;
-        const price = form.billingInterval === 'annual' ? selectedPlan.annualPrice : selectedPlan.monthlyPrice;
-
-        return (
-            <div style={fieldGroupStyle}>
-                <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: '600', color: 'var(--color-gold)', margin: 0 }}>
-                    Review your details
-                </h3>
-
-                {/* Owner */}
-                <div className="glass-card" style={{ padding: 'var(--space-4)' }}>
-                    <div style={{ fontSize: 'var(--text-xs)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }}>Owner</div>
-                    <p style={{ margin: 0, fontWeight: '500' }}>{form.firstName} {form.lastName}</p>
-                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{form.email}</p>
-                </div>
-
-                {/* Club */}
-                <div className="glass-card" style={{ padding: 'var(--space-4)' }}>
-                    <div style={{ fontSize: 'var(--text-xs)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }}>Club</div>
-                    <p style={{ margin: 0, fontWeight: '500' }}>{form.clubName}</p>
-                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-                        {form.slug}.clubforgehq.com · {CLUB_TYPES.find(t => t.value === form.clubType)?.label}
-                    </p>
-                    {form.city && <p style={{ margin: '4px 0 0', color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>{form.city}{form.postcode ? `, ${form.postcode}` : ''}</p>}
-                </div>
-
-                {/* Plan */}
-                <div className="glass-card" style={{ padding: 'var(--space-4)' }}>
-                    <div style={{ fontSize: 'var(--text-xs)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }}>Plan</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                            <p style={{ margin: 0, fontWeight: '500' }}>{selectedPlan.name} — {form.billingInterval === 'annual' ? 'Annual' : 'Monthly'}</p>
-                            <p style={{ margin: 0, color: 'var(--color-green)', fontSize: 'var(--text-sm)', fontWeight: '500' }}>14-day free trial included</p>
+            <div className={s.page}>
+                {header}
+                <ol className={s.progress} aria-label="Sign-up progress">
+                    {STEPS.map((label, i) => (
+                        <li key={label} className={`${s.progressItem} ${i < 3 ? s.progressDone : s.progressCurrent}`} aria-current={i === 3 ? 'step' : undefined}>{label}</li>
+                    ))}
+                </ol>
+                <div className={s.card} ref={cardRef}>
+                    <div className={s.step}>
+                        <h1 className={s.title}>One step left: add your card</h1>
+                        <p className={s.lead}>Your club is created and waiting for you. Add a card to start your 14-day free trial. You will not be charged today.</p>
+                        <div className={s.resumeClub}>
+                            <p>{pending.clubName}</p>
+                            <p>{clubHost(pending.slug)}</p>
                         </div>
-                        <span style={{ fontSize: 'var(--text-xl)', fontWeight: '800', color: 'var(--color-gold)' }}>
-                            £{price}/mo
-                        </span>
+                        <div className={s.actions}>
+                            <a className={s.primary} href={pending.checkoutUrl}>
+                                <Lock size={18} aria-hidden="true" /> Add card details
+                            </a>
+                        </div>
+                        <p className={s.footNote}>
+                            <Lock size={16} aria-hidden="true" />
+                            <span>The card page is run by Stripe. Want a different plan? You can change it at any time once you are in, under Settings.</span>
+                        </p>
+                        <p className={s.footNote}>
+                            <span>Need a hand? Email <a href="mailto:support@clubforgehq.com">support@clubforgehq.com</a> and we will help you finish.{' '}
+                                <button type="button" className={s.textButton} onClick={() => { store.clear(PENDING_KEY); setPending(null); }}>
+                                    Sign up a different club
+                                </button>
+                            </span>
+                        </p>
                     </div>
                 </div>
-
-                {/* Terms */}
-                <label style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 'var(--space-3)',
-                    cursor: 'pointer',
-                    padding: 'var(--space-4)',
-                    borderRadius: 'var(--radius-lg)',
-                    background: form.termsAccepted ? 'rgba(34, 197, 94, 0.05)' : 'transparent',
-                    border: form.termsAccepted ? '1px solid var(--color-green)' : '1px solid var(--border-light)',
-                    transition: 'all 0.2s ease',
-                }}>
-                    <input
-                        type="checkbox"
-                        checked={form.termsAccepted}
-                        onChange={e => updateField('termsAccepted', e.target.checked)}
-                        style={{ marginTop: '3px', accentColor: 'var(--color-gold)' }}
-                    />
-                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
-                        I agree to the <Link href="/terms" target="_blank" style={{ color: 'var(--color-gold)' }}>Terms of Service</Link> and{' '}
-                        <Link href="/privacy" target="_blank" style={{ color: 'var(--color-gold)' }}>Privacy Policy</Link>.
-                        I understand that my 14-day trial starts today, and I&apos;ll be billed £{price}/mo after the trial unless I cancel.
-                    </span>
-                </label>
             </div>
         );
-    };
-
-    // -----------------------------------------------
-    // Main render
-    // -----------------------------------------------
+    }
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            background: 'linear-gradient(160deg, #0F172A 0%, #1E293B 40%, #0F172A 100%)',
-            padding: 'var(--space-6)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-        }}>
-            {/* Logo */}
-            <Link href="/" style={{ marginBottom: 'var(--space-6)' }}>
-                <Image src="/logo-clubforge-final-dark.svg" alt="ClubForge" width={200} height={52}
-                    style={{ height: '50px', width: 'auto' }} priority />
-            </Link>
+        <div className={s.page}>
+            {header}
 
-            {/* Progress bar */}
-            <div style={{ maxWidth: '600px', width: '100%', marginBottom: 'var(--space-8)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
-                    {/* Track line */}
-                    <div style={{
-                        position: 'absolute', top: '16px', left: '10%', right: '10%', height: '2px',
-                        background: 'var(--border-light)', zIndex: 0,
-                    }} />
-                    <div style={{
-                        position: 'absolute', top: '16px', left: '10%', height: '2px',
-                        background: 'var(--color-gold)', zIndex: 1,
-                        width: `${((step - 1) / (STEPS.length - 1)) * 80}%`,
-                        transition: 'width 0.3s ease',
-                    }} />
+            <ol className={s.progress} aria-label="Sign-up progress">
+                {STEPS.map((label, i) => {
+                    const n = i + 1;
+                    const state = n < step ? s.progressDone : n === step ? s.progressCurrent : '';
+                    return <li key={label} className={`${s.progressItem} ${state}`} aria-current={n === step ? 'step' : undefined}>{label}</li>;
+                })}
+            </ol>
 
-                    {STEPS.map((s, i) => {
-                        const StepIcon = s.icon;
-                        const isActive = i + 1 === step;
-                        const isComplete = i + 1 < step;
-                        return (
-                            <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 2 }}>
-                                <div style={{
-                                    width: '34px', height: '34px', borderRadius: 'var(--radius-full)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    background: isComplete ? 'var(--color-gold)' : isActive ? 'rgba(197, 164, 86, 0.2)' : 'var(--bg-secondary)',
-                                    border: isActive ? '2px solid var(--color-gold)' : '2px solid transparent',
-                                    transition: 'all 0.3s ease',
-                                }}>
-                                    {isComplete ? (
-                                        <Check size={16} color="var(--color-black)" />
-                                    ) : (
-                                        <StepIcon size={16} color={isActive ? 'var(--color-gold)' : 'var(--text-tertiary)'} />
-                                    )}
-                                </div>
-                                <span style={{
-                                    fontSize: '11px', marginTop: '6px',
-                                    color: isActive ? 'var(--color-gold)' : isComplete ? 'var(--text-secondary)' : 'var(--text-tertiary)',
-                                    fontWeight: isActive ? '600' : '400',
-                                    whiteSpace: 'nowrap',
-                                }}>
-                                    {s.label}
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Form card */}
-            <div className="glass-card" style={{
-                background: 'rgba(255, 255, 255, 0.97)',
-                maxWidth: step === 4 ? '800px' : '550px',
-                width: '100%',
-                padding: 'var(--space-8)',
-                transition: 'max-width 0.3s ease',
-            }}>
-                {/* Step title */}
-                <div style={{ marginBottom: 'var(--space-6)' }}>
-                    <h2 style={{ fontSize: 'var(--text-xl)', fontWeight: '700', margin: 0, marginBottom: 'var(--space-1)' }}>
-                        {STEPS[step - 1].label}
-                    </h2>
-                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-                        {step === 1 && 'Tell us about you — the club owner.'}
-                        {step === 2 && 'Set up your club\'s identity on ClubForge.'}
-                        {step === 3 && 'Where is your club located? (Optional — you can add this later)'}
-                        {step === 4 && 'Start with a 14-day free trial. You won\'t be charged until it ends.'}
-                        {step === 5 && 'Almost there! Review everything and launch your club.'}
-                    </p>
-                </div>
-
-                {/* Error */}
-                {error && (
-                    <div style={{
-                        display: 'flex', alignItems: 'center', gap: 'var(--space-3)',
-                        padding: 'var(--space-3) var(--space-4)',
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        borderRadius: 'var(--radius-lg)',
-                        marginBottom: 'var(--space-4)',
-                        color: 'var(--color-red)',
-                        fontSize: 'var(--text-sm)',
-                    }}>
-                        <AlertCircle size={16} />
-                        {error}
+            <div className={`${s.card} ${step === 3 ? s.cardWide : ''}`} ref={cardRef}>
+                {notice && (
+                    <div className={s.notice} role="alert">
+                        <AlertCircle size={18} aria-hidden="true" />
+                        <span>
+                            {notice.text}{' '}
+                            {notice.signIn && <><Link href="/login">Sign in to your club</Link> or use a different email address below.</>}
+                        </span>
                     </div>
                 )}
 
-                {/* Step content */}
-                {step === 1 && renderStep1()}
-                {step === 2 && renderStep2()}
-                {step === 3 && renderStep3()}
-                {step === 4 && renderStep4()}
-                {step === 5 && renderStep5()}
+                {/* ---------------- Step 1: You ---------------- */}
+                {step === 1 && (
+                    <form className={s.step} onSubmit={submitYou} noValidate>
+                        <h1 className={s.title} ref={titleRef} tabIndex={-1}>Set up your club on ClubForge</h1>
+                        <p className={s.lead}>Start with your own details. It takes about two minutes, and your first 14 days are free.</p>
 
-                {/* Navigation */}
-                <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginTop: 'var(--space-6)',
-                    gap: 'var(--space-4)',
-                }}>
-                    {step > 1 ? (
-                        <button
-                            onClick={prevStep}
-                            style={{
-                                display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-                                padding: 'var(--space-3) var(--space-5)',
-                                background: 'transparent', border: '1px solid var(--border-light)',
-                                borderRadius: 'var(--radius-lg)', color: 'var(--text-secondary)',
-                                cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: '500',
-                            }}
-                        >
-                            <ArrowLeft size={16} /> Back
-                        </button>
-                    ) : (
-                        <div />
-                    )}
+                        <div className={s.fields}>
+                            <div className={s.pair}>
+                                <div>
+                                    <label className={s.label} htmlFor="gs-firstName">First name</label>
+                                    <input {...inputProps('firstName')} value={form.firstName} onChange={e => set('firstName', e.target.value)} autoComplete="given-name" autoCapitalize="words" autoFocus />
+                                    {errorFor('firstName')}
+                                </div>
+                                <div>
+                                    <label className={s.label} htmlFor="gs-lastName">Last name</label>
+                                    <input {...inputProps('lastName')} value={form.lastName} onChange={e => set('lastName', e.target.value)} autoComplete="family-name" autoCapitalize="words" />
+                                    {errorFor('lastName')}
+                                </div>
+                            </div>
 
-                    {step < 5 ? (
-                        <button
-                            onClick={nextStep}
-                            style={{
-                                display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-                                padding: 'var(--space-3) var(--space-6)',
-                                background: 'var(--color-gold)', border: 'none',
-                                borderRadius: 'var(--radius-lg)', color: 'var(--color-black)',
-                                cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: '700',
-                            }}
-                        >
-                            Continue <ArrowRight size={16} />
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleSubmit}
-                            disabled={isSubmitting}
-                            style={{
-                                display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-                                padding: 'var(--space-3) var(--space-8)',
-                                background: isSubmitting ? 'var(--text-tertiary)' : 'linear-gradient(135deg, #ffd700 0%, #c5a456 100%)',
-                                border: 'none',
-                                borderRadius: 'var(--radius-lg)', color: 'var(--color-black)',
-                                cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                                fontSize: 'var(--text-base)', fontWeight: '700',
-                            }}
-                        >
-                            {isSubmitting ? (
-                                <><Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> Creating your club...</>
-                            ) : (
-                                <><Sparkles size={18} /> Launch My Club</>
+                            <div>
+                                <label className={s.label} htmlFor="gs-email">Email address</label>
+                                <input {...inputProps('email')} type="email" inputMode="email" value={form.email} onChange={e => set('email', e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} />
+                                {errorFor('email') || <p className={s.hint}>You will sign in with this, and we will send your club&apos;s details here.</p>}
+                            </div>
+
+                            <div>
+                                <label className={s.label} htmlFor="gs-password">Choose a password</label>
+                                <div className={s.passwordWrap}>
+                                    <input {...inputProps('password')} type={showPassword ? 'text' : 'password'} value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" />
+                                    <button type="button" className={s.showPassword} onClick={() => setShowPassword(v => !v)} aria-pressed={showPassword} aria-controls="gs-password">
+                                        {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                                        {showPassword ? 'Hide' : 'Show'}
+                                    </button>
+                                </div>
+                                {errorFor('password') || <p className={s.hint}>At least 8 characters.</p>}
+                            </div>
+
+                            <div>
+                                <label className={s.label} htmlFor="gs-phone">Mobile number <span className={s.optional}>(optional)</span></label>
+                                <input {...inputProps('phone')} type="tel" inputMode="tel" value={form.phone} onChange={e => set('phone', e.target.value)} autoComplete="tel" />
+                                <p className={s.hint}>Only so we can help you get set up. It is not shown to your members.</p>
+                            </div>
+                        </div>
+
+                        <div className={s.actions}>
+                            <button type="submit" className={s.primary}>Continue <ArrowRight size={18} aria-hidden="true" /></button>
+                        </div>
+
+                        <ul className={s.reassure}>
+                            <li><Check size={16} aria-hidden="true" /> Free for 14 days</li>
+                            <li><Check size={16} aria-hidden="true" /> Not charged until your trial ends</li>
+                            <li><Check size={16} aria-hidden="true" /> Cancel any time</li>
+                        </ul>
+                    </form>
+                )}
+
+                {/* ---------------- Step 2: Your club ---------------- */}
+                {step === 2 && (
+                    <form className={s.step} onSubmit={submitClub} noValidate>
+                        <h1 className={s.title} ref={titleRef} tabIndex={-1}>Tell us about your club</h1>
+                        <p className={s.lead}>Just the name and what you teach. You can add your address, logo and classes once you are in.</p>
+
+                        <div className={s.fields}>
+                            <div>
+                                <label className={s.label} htmlFor="gs-clubName">Club name</label>
+                                <input {...inputProps('clubName')} value={form.clubName} onChange={e => onClubName(e.target.value)} autoComplete="organization" autoCapitalize="words" autoFocus />
+                                {errorFor('clubName') || <p className={s.hint}>As your members know it, for example “Ironmonger BJJ”.</p>}
+                            </div>
+
+                            <div>
+                                <label className={s.label} htmlFor="gs-clubType">What does your club do?</label>
+                                <select id="gs-clubType" name="clubType" className={s.select} value={form.clubType} onChange={e => set('clubType', e.target.value)}>
+                                    {CLUB_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                                </select>
+                                <p className={s.hint}>We use this to set up the right belts or grades for you.</p>
+                            </div>
+
+                            {(slug.length >= 3 || editingSlug || errors.slug) && (
+                                <div className={s.address}>
+                                    <div className={s.addressTop}>
+                                        <label className={s.addressLabel} htmlFor={editingSlug ? 'gs-slug' : undefined}>Your club&apos;s web address</label>
+                                        {!editingSlug && (
+                                            <button type="button" className={s.textButton} onClick={() => { setEditingSlug(true); requestAnimationFrame(() => document.getElementById('gs-slug')?.focus()); }}>
+                                                Change
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {editingSlug ? (
+                                        <div className={s.addressEdit}>
+                                            <input
+                                                {...inputProps('slug')}
+                                                value={form.slug}
+                                                onChange={e => { setSlugEdited(true); setSlugNote(''); set('slug', cleanSlugInput(e.target.value)); }}
+                                                onBlur={() => setForm(prev => ({ ...prev, slug: slugify(prev.slug) }))}
+                                                autoComplete="off" autoCapitalize="none" spellCheck={false}
+                                            />
+                                            <span className={s.addressSuffix}>.clubforgehq.com</span>
+                                        </div>
+                                    ) : (
+                                        <p className={s.addressValue}><strong>{slug}</strong>.clubforgehq.com</p>
+                                    )}
+
+                                    <div aria-live="polite">
+                                        {errors.slug ? errorFor('slug')
+                                            : slugState.status === 'checking' ? <p className={`${s.addressStatus} ${s.statusWait}`}><Loader2 size={16} className={s.spin} aria-hidden="true" /> Checking it is free…</p>
+                                                : slugState.status === 'available' ? <p className={`${s.addressStatus} ${s.statusOk}`}><Check size={16} aria-hidden="true" /> This address is free</p>
+                                                    : slugState.status === 'unavailable' ? (
+                                                        <p className={`${s.addressStatus} ${s.statusBad}`}>
+                                                            <AlertCircle size={16} aria-hidden="true" />
+                                                            <span>
+                                                                {slugState.message}{' '}
+                                                                {slugState.suggestion && (
+                                                                    <button type="button" className={s.textButton} onClick={() => { setSlugNote(''); set('slug', slugState.suggestion as string); }}>
+                                                                        Use {slugState.suggestion} instead
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        </p>
+                                                    ) : null}
+                                    </div>
+                                    <p className={s.hint}>{slugNote || 'Your members will join and sign in here. We made it from your club name.'}</p>
+                                </div>
                             )}
-                        </button>
-                    )}
-                </div>
+                        </div>
+
+                        <div className={s.actions}>
+                            <button type="button" className={s.secondary} onClick={() => goTo(1)}><ArrowLeft size={18} aria-hidden="true" /> Back</button>
+                            <button type="submit" className={s.primary} disabled={checkingStep}>
+                                {checkingStep ? <><Loader2 size={18} className={s.spin} aria-hidden="true" /> Checking…</> : <>Continue <ArrowRight size={18} aria-hidden="true" /></>}
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {/* ---------------- Step 3: Plan ---------------- */}
+                {step === 3 && (
+                    <form className={s.step} onSubmit={submitPlan} noValidate>
+                        <h1 className={s.title} ref={titleRef} tabIndex={-1}>Choose your plan</h1>
+                        <p className={s.lead}>Every plan is free for 14 days. You can switch plan or cancel at any time.</p>
+
+                        <fieldset className={s.billing}>
+                            <legend className={s.srOnly}>How would you like to pay?</legend>
+                            <label className={s.billingOption}>
+                                <input type="radio" name="billingInterval" checked={form.billingInterval === 'monthly'} onChange={() => set('billingInterval', 'monthly')} />
+                                <span>Pay monthly</span>
+                            </label>
+                            <label className={s.billingOption}>
+                                <input type="radio" name="billingInterval" checked={form.billingInterval === 'annual'} onChange={() => set('billingInterval', 'annual')} />
+                                <span>Pay yearly <span className={s.saving}>save 20%</span></span>
+                            </label>
+                        </fieldset>
+
+                        <fieldset className={s.plans}>
+                            <legend className={s.srOnly}>Plan</legend>
+                            {PLANS.map(plan => (
+                                <label key={plan.id} className={s.plan}>
+                                    <input type="radio" name="plan" id={plan.id === form.plan ? 'gs-plan' : undefined} checked={form.plan === plan.id} onChange={() => set('plan', plan.id)} />
+                                    <span className={s.planBody}>
+                                        <span className={s.planHead}>
+                                            <span className={s.radio} aria-hidden="true" />
+                                            <span className={s.planName}>{plan.name}</span>
+                                            {plan.recommended && <span className={s.recommended}>Recommended</span>}
+                                        </span>
+                                        <span className={s.planPrice}>
+                                            <strong>{money('GBP', prices[plan.id][form.billingInterval])}</strong> a month{form.billingInterval === 'annual' ? ', paid yearly' : ''}
+                                        </span>
+                                        <span className={s.planFor}>{plan.forWho}</span>
+                                        <ul className={s.planPoints}>
+                                            {plan.points.map(point => <li key={point}><Check size={16} aria-hidden="true" />{point}</li>)}
+                                        </ul>
+                                    </span>
+                                </label>
+                            ))}
+                        </fieldset>
+
+                        <p className={s.summary} aria-live="polite">
+                            <strong>{chosen.name}: free for 14 days, then{' '}
+                                {form.billingInterval === 'annual'
+                                    ? `${money('GBP', yearly)} a year`
+                                    : `${money('GBP', perMonth)} a month`}.
+                            </strong>
+                            <span>
+                                {form.billingInterval === 'annual' ? `That works out at ${money('GBP', perMonth)} a month. ` : ''}
+                                Nothing is taken today.{' '}
+                                {payingFromAbroad
+                                    ? 'Prices are in pounds sterling. The card page shows the amount in your own currency before you confirm.'
+                                    : 'The amount is shown again on the card page before you confirm.'}
+                            </span>
+                        </p>
+
+                        <label className={s.terms}>
+                            <input type="checkbox" id="gs-termsAccepted" checked={form.termsAccepted} onChange={e => set('termsAccepted', e.target.checked)}
+                                aria-invalid={errors.termsAccepted ? true : undefined} aria-describedby={errors.termsAccepted ? 'gs-termsAccepted-error' : undefined} />
+                            <span>
+                                I agree to the <Link href="/terms" target="_blank">Terms of Service</Link> and <Link href="/privacy" target="_blank">Privacy Policy</Link>.
+                            </span>
+                        </label>
+                        {errorFor('termsAccepted')}
+
+                        <div className={s.actions}>
+                            <button type="button" className={s.secondary} onClick={() => goTo(2)} disabled={submitting}><ArrowLeft size={18} aria-hidden="true" /> Back</button>
+                            <button type="submit" className={s.primary} disabled={submitting}>
+                                {submitting
+                                    ? <><Loader2 size={18} className={s.spin} aria-hidden="true" /> Creating your club…</>
+                                    : <><Lock size={18} aria-hidden="true" /> Continue to card details</>}
+                            </button>
+                        </div>
+                        <p className={s.footNote}>
+                            <Lock size={16} aria-hidden="true" />
+                            <span>Next you will add a card on a secure page run by Stripe. You will not be charged today.</span>
+                        </p>
+                    </form>
+                )}
             </div>
 
-            {/* Already have an account */}
-            <p style={{ marginTop: 'var(--space-6)', color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>
-                Already have an account?{' '}
-                <Link href="/login" style={{ color: 'var(--color-gold)', fontWeight: '500' }}>Sign in</Link>
-            </p>
-
-            {/* Spin animation for loader */}
-            <style jsx global>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-      `}</style>
+            <p className={s.below}>Already have a club on ClubForge? <Link href="/login">Sign in</Link></p>
         </div>
     );
 }

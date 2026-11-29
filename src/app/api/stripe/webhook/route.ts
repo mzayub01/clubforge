@@ -222,20 +222,23 @@ export async function POST(request: NextRequest) {
 
             if (tenant_id) {
                 const supabase = await createAdminClient();
-                await supabase
+                // `tenants` has no stripe_subscription_id column. Writing it made the
+                // whole update fail, so no club ever left "trialing" (found 2026-11-29).
+                const { error: activateError } = await supabase
                     .from('tenants')
-                    .update({
-                        subscription_status: 'active',
-                        stripe_subscription_id: session.subscription as string,
-                    })
+                    .update({ subscription_status: 'active' })
                     .eq('id', tenant_id);
-                console.log('[Webhook] Tenant subscription activated:', tenant_id);
+                if (activateError) {
+                    console.error('[Webhook] Could not mark tenant active:', tenant_id, activateError.message);
+                } else {
+                    console.log('[Webhook] Tenant subscription activated:', tenant_id, 'subscription:', session.subscription);
+                }
 
                 // Send subscription activated email to tenant owner
                 try {
                     const { data: tenant } = await supabase
                         .from('tenants')
-                        .select('name, owner_user_id, subscription_tier, trial_ends_at')
+                        .select('name, slug, owner_user_id, subscription_tier, trial_ends_at, settings')
                         .eq('id', tenant_id)
                         .single();
 
@@ -253,18 +256,30 @@ export async function POST(request: NextRequest) {
                                 ? new Date(tenant.trial_ends_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
                                 : '14 days from now';
 
+                            // Annual plans are charged once a year, not monthly
+                            const annual = (tenant.settings as { billing_interval?: string } | null)?.billing_interval === 'annual';
+                            const price = !plan
+                                ? '£39 a month'
+                                : annual
+                                    ? `£${(plan.annualPrice / 100).toLocaleString('en-GB')} a year`
+                                    : `${plan.monthlyPriceDisplay} a month`;
+                            // The owner's own club address: where they sign in, and what they share with members
+                            const clubUrl = tenant.slug ? `https://${tenant.slug}.clubforgehq.com` : 'https://clubforgehq.com';
+
                             const html = renderSubscriptionActivatedEmail({
                                 firstName: ownerProfile.first_name || 'there',
                                 clubName: tenant.name,
                                 planName: plan?.name || tier.charAt(0).toUpperCase() + tier.slice(1),
-                                price: plan ? `${plan.monthlyPriceDisplay}/month` : `£39/month`,
+                                price,
                                 trialEndDate,
+                                clubUrl,
+                                dashboardUrl: `${clubUrl}/login`,
                                 features: TIER_FEATURE_HIGHLIGHTS[tier] || TIER_FEATURE_HIGHLIGHTS.starter,
                             });
 
                             await sendEmail({
                                 to: ownerProfile.email,
-                                subject: `Welcome to ClubForge — Your ${plan?.name || 'Starter'} Plan is Active!`,
+                                subject: `${tenant.name} is set up on ClubForge: your sign-in link`,
                                 html,
                             });
                             console.log('[Webhook] Subscription activated email sent to:', ownerProfile.email);
@@ -300,21 +315,26 @@ export async function POST(request: NextRequest) {
                     const subscription = await stripeClient!.subscriptions.retrieve(subscriptionId);
                     newTier = subscription.metadata?.plan || null;
 
+                    // No stripe_subscription_id column on `tenants`: writing it failed the
+                    // whole update, so a paid upgrade never changed the club's plan.
                     const updateData: Record<string, any> = {
                         subscription_status: 'active',
-                        stripe_subscription_id: subscriptionId,
                     };
 
                     if (newTier) {
                         updateData.subscription_tier = newTier;
                     }
 
-                    await supabase
+                    const { error: upgradeError } = await supabase
                         .from('tenants')
                         .update(updateData)
                         .eq('id', tenant_id);
 
-                    console.log('[Webhook] Tenant plan upgraded to:', newTier, 'for tenant:', tenant_id);
+                    if (upgradeError) {
+                        console.error('[Webhook] Could not apply plan upgrade:', tenant_id, upgradeError.message);
+                    } else {
+                        console.log('[Webhook] Tenant plan upgraded to:', newTier, 'for tenant:', tenant_id, 'subscription:', subscriptionId);
+                    }
                 }
 
                 // Send plan upgrade email to tenant owner

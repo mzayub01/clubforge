@@ -349,6 +349,66 @@ earlier one running. Rules that follow:
   `node scripts/test-billing-classify.mjs` (pure). Cancelling a subscription
   never refunds past payments — that is done in the club's Stripe dashboard.
 
+### Club signup and first run: written for owners who are not technical (2026-11-29)
+Reviewed end to end before the marketing campaign (walked on desktop and phone,
+and with two throwaway clubs). Rules that came out of it:
+- **Signup asks only what creating the club needs.** `/get-started` is three
+  short steps (You, Your club, Plan) and then Stripe's card page, shown as a
+  fourth step so it is not a surprise. Address, logo, classes and prices belong
+  to the setup guide, not the signup form. Do not add fields to signup.
+- **Owners never deal with a "slug".** The club's web address is derived from
+  its name by `src/lib/club-slug.ts` (pure; `scripts/test-club-slug.mjs`),
+  shared by the form, `/api/check-slug` and `/api/onboard`. A generated address
+  is always valid, and if it is taken the form picks a free one and says so
+  (`/api/check-slug` returns a `suggestion`). The old form produced
+  "sams-karate-" from a trailing space and then blamed a field the owner had
+  not touched.
+- **Every step is a real `<form>`** with labelled, autocompletable fields,
+  16px inputs (no iOS zoom), Enter to continue, all problems shown at once next
+  to their field. `/api/onboard` returns `{ error, field }` in the owner's
+  words and never a database message.
+- **Nothing typed is lost.** A draft (never the password) lives in
+  sessionStorage. Backing out of the card page lands on
+  `/get-started?card=back`, which shows "One step left: add your card" with a
+  link back to the SAME Stripe session (kept in sessionStorage, valid 24h). It
+  used to show an empty form that then refused the email as already registered.
+- **The owner lands signed in.** Sessions are per sub-domain, so after the card
+  page they were asked to sign in again. `/api/onboard` now puts a one-time
+  `magiclink` token in the Stripe `success_url`, verified by `/auth/confirm`,
+  landing on `/admin?welcome=1`. `/auth/confirm` takes an `onfail` same-site
+  path; signup uses it so an expired link shows the sign-in page with the
+  email filled in, not an error.
+- **Prices in signup are in pounds, for everyone.** Plans are billed in GBP and
+  Stripe converts on the card page at its own rate (seen 2026-11-29: Starter
+  shown as AED 195.12 against the site's fixed AED 189). The old form put the
+  visitor's currency symbol in front of the sterling number ("$39"). The
+  pricing page still shows the fixed local table: see ROADMAP owner actions.
+- **Plan copy in signup is the homepage's** (only things the product does;
+  "Recommended", not "Most Popular"). `?plan=` and `?billing=` preselect, and
+  the homepage and pricing buttons pass the plan.
+- **The setup guide is derived, ordered and reversible**
+  (`/api/admin/setup-progress`, `components/admin/SetupWizard.tsx`): steps come
+  from the club's data; order is address, prices, class, grading, logo, card
+  payments, invite (quick wins first, Stripe once invested, invite last so
+  nobody is invited to a club that cannot take payment); one step is open with
+  its button; "Hide guide" leaves a bar that brings it back. "TBC" is not an
+  address, and payments count as done only when `stripe_connect_enabled` (an
+  account id exists as soon as the Stripe form is opened).
+- **Club types that do not grade start with belts off**
+  (boxing, wrestling, crossfit, dance, swimming, yoga:
+  `settings.belt_progress_enabled = false`), so they are not asked to
+  "configure grading". Others get their rank schemas seeded as before.
+- **The owner's mobile is not the club's public phone.** It stays on their
+  profile; `tenants.contact_phone` is only set from a club number.
+- **`tenants` has NO `stripe_subscription_id` column.** The platform webhook
+  wrote it in both the signup and the upgrade branch, which failed the whole
+  update: no club ever left `trialing` and a paid upgrade never changed the
+  tier. Fixed by not writing it (the id is logged). If the id is ever needed,
+  add the column first.
+- The welcome email (sent by the webhook when the card step completes) now
+  leads with the club's own address and a sign-in button to it; it used to
+  link to `clubforgehq.com/admin`.
+
 ### Member categories: one rule, worked out from memberships (2026-11-29)
 HaMeem asked how to separate people who have cancelled from current members,
 so they only chase payments and attendance for members and can still find

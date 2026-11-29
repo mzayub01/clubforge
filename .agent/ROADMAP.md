@@ -28,16 +28,11 @@
       table. Signup now shows pounds with a note.
 - [ ] **Club billing status is wrong for every existing club (2026-11-29).**
       The webhook that should mark a club "active" after the card step never
-      worked (it wrote a column that does not exist), so 27 of 29 clubs read
-      "trialing", 26 with the trial date passed. Fixed for new signups from this
+      worked (it wrote a column that does not exist), so 26 of 28 clubs read
+      "trialing", all with the trial date passed (the other 2 were set by hand). Fixed for new signups from this
       release. Existing clubs need setting by hand in Platform → Tenants, and
       **any club that paid for a plan upgrade never received the new plan**:
       check Stripe for upgrade payments and set those clubs' tier.
-- [ ] **Delete the two test clubs made for the signup review (2026-11-29):**
-      `zz-onboarding-test-1129` and `zz-onboarding-test-two-delete-me`
-      (owners `onboarding-test-20261129@example.com` / `…20261129b@…`), unless
-      the clean-up at the end of that session removed them. Each also has a
-      Stripe TEST-mode customer.
 - [ ] **Decide: which plan is preselected at signup (2026-11-29).** It is Pro
       (£129), as before. The price is now spelled out before the card page, but
       a nervous owner may prefer Starter preselected. One-line change in

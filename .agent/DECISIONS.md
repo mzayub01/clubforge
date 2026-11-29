@@ -329,6 +329,54 @@ earlier one running. Rules that follow:
   `node scripts/test-billing-classify.mjs` (pure). Cancelling a subscription
   never refunds past payments — that is done in the club's Stripe dashboard.
 
+### Member categories: one rule, worked out from memberships (2026-11-29)
+HaMeem asked how to separate people who have cancelled from current members,
+so they only chase payments and attendance for members and can still find
+ex-members. Decision: **no manual tag and no new column.** Every profile falls
+into exactly one category, derived by `src/lib/member-category.ts` (pure,
+tested by `scripts/test-member-category.mjs`):
+- **active**: at least one `active` membership.
+- **payment_due**: no active membership, one `pending`. Split by whether that
+  row has a `stripe_subscription_id`: with one = **payment failed** (a
+  subscription only exists after a first payment or a trial card, so they were
+  paying before); without = **sign-up not completed**.
+- **former**: only ended memberships (`cancelled` / `inactive`), or a guardian
+  with no membership of their own whose joined children have all left.
+- **not_member**: staff accounts, guardians of a current member, and people who
+  registered and never chose a plan.
+Order matters for someone with no live membership: staff, then guardian of a
+current member, are checked **before** "former", so an instructor whose old
+membership ended, or a parent who stopped training while their child carries
+on, stays in the current list.
+
+Rules that follow:
+- **Use the library; do not re-derive buckets from `status` in a page.** The
+  Members page, dashboard counts, both check-in lists, Reports churn and Finance
+  all go through it. Guardians need the whole club, so use `categoriseClub()`
+  (or `GET /api/staff/member-categories` / `useMemberCategories()` from pages
+  that cannot read memberships, such as the instructor area).
+- **Former members are hidden by default, never deleted.** `/admin/members`
+  opens on "current" (everyone except former); a search looks through
+  everyone. Check-in lists show people who train (active + payment due) with a
+  "show everyone" switch, and fall back to everyone if categories fail to load.
+- **`inactive` is retired as a choice.** It always did exactly what `cancelled`
+  does. It is no longer offered in the status selects (still shown for rows
+  that carry it) and counts as ended everywhere (`isEndedStatus()`).
+- **Instructors are not told about payments.** The staff endpoint returns
+  `payment_due` as `active` for non-admins.
+- **The payment reminder button** shows only for payment due, or for someone
+  who registered and never chose a plan. Not former members, guardians or staff.
+- Connect webhook (`customer.subscription.updated`): `past_due` only demotes an
+  **active** membership to `pending` (it used to revive cancelled ones too), and
+  `past_due`/`unpaid` → `active` now restores a `pending` membership to
+  `active`. Before this a member whose retry succeeded stayed "pending" for good.
+- Known gaps (not fixed): a member with a failed payment still sees the
+  new-checkout flow on `/dashboard/membership` rather than "update your card"
+  (the duplicate-subscription gap noted under Membership status ↔ Stripe);
+  memberships that recovered **before** this fix are still `pending` and need
+  setting to Active by hand; rejoining overwrites `start_date`, so the original
+  join date is lost; no "reason for leaving" is recorded (needs a column).
+
 ### Admin CRUD select strings (IMPORTANT — silent data loss class)
 `/api/admin/crud` validates `select` with `src/lib/select-sanitiser.ts`
 (structural: embeds only on allowlisted tables, `tenants`/`platform_admins`

@@ -13,6 +13,7 @@ import {
     RefreshCw
 } from 'lucide-react';
 import { adminFetch } from '@/lib/admin-api';
+import { isEndedStatus } from '@/lib/member-category';
 import { useFeatureGate } from '@/hooks/useFeatureGate';
 import UpgradePrompt from '@/components/admin/UpgradePrompt';
 
@@ -93,7 +94,8 @@ export default function AdminReportsPage() {
 
         // Memberships
         const activeMemberships = memberships.filter(m => m.status === 'active');
-        const expiredMemberships = memberships.filter(m => m.status === 'expired' || m.status === 'cancelled');
+        // Ended = cancelled or the older "inactive" (they mean the same thing)
+        const expiredMemberships = memberships.filter(m => isEndedStatus(m.status));
         const churnRate = memberships.length > 0 ? percent(expiredMemberships.length, memberships.length) : 0;
 
         // Revenue by type

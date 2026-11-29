@@ -1,11 +1,11 @@
 # ClubForge — Roadmap & Progress
 
-> **Last updated:** 2026-11-22
+> **Last updated:** 2026-11-29
 > **Current Phase:** Phase 4 in progress (Member Experience) · Phase 5 started early (platform tenant health view)
 
 ---
 
-## Next session — pick up here (as of 2026-11-22)
+## Next session — pick up here (as of 2026-11-29)
 
 **Open bug — start here**
 - [ ] **HaMeem forgot-password STILL not arriving (reported again 2026-11-22,
@@ -19,6 +19,16 @@
       for one affected member's email and the time they tried.
 
 **Owner actions still pending**
+- [ ] **HaMeem: check the "Payment failed" list (2026-11-29).** Members → Payment
+      Due → "payment failed" listed 8 people on 2026-11-29. Until this release a
+      member whose card retry succeeded stayed "pending" for good, so some of
+      the 8 may be paying normally. Check each against Stripe (Memberships →
+      Payments) and set anyone who is paying back to Active. New recoveries now
+      fix themselves.
+- [ ] **Decide: record a reason for leaving and keep the original join date
+      (2026-11-29).** Offered to the owner as an optional extra to the member
+      categories work; not built. Needs one small migration (a `left_reason`
+      column, and a `first_joined` date that rejoining does not overwrite).
 - [ ] **Homepage social proof (2026-11-22):** send the three draft quotes in
       `src/components/home/social-proof.ts` (`DRAFTS_FOR_APPROVAL`) to real club
       owners (HaMeem, Border Performance, Sukata…) to rewrite or approve, and
@@ -105,6 +115,30 @@ is shipped. Remaining, roughly by value:
 - #18 Sidebar labels every admin "Club Owner".
 - #6 (done in batch 1), #9 password rules inconsistent (6 vs 8 chars).
 - #28 Registration wizard refactor (1,300 lines; mandatory gender; no progress save).
+
+**Shipped 2026-11-29**: member categories for HaMeem's "separate the people
+who have cancelled" request. Everyone is Active, Payment due (payment failed /
+sign-up not completed), Former member or Not a member, worked out from their
+memberships. Members page opens on current people with a Former Members card;
+check-in lists show people who train with a "show everyone" switch; the payment
+reminder button only appears where a payment can be chased; "Inactive" folded
+into Cancelled; Reports churn and Finance count ended memberships properly;
+the connect webhook restores a membership when an overdue payment goes through.
+Rules in DECISIONS "Member categories".
+
+**Found, not fixed (2026-11-29)**
+- A member whose payment failed is shown the new-checkout flow on
+  `/dashboard/membership` (no active membership → `CompletePaymentFlow`) and
+  "Manage payment details" only appears on active memberships. Paying again
+  starts a second subscription while the first keeps retrying. They should get
+  "update your card" instead.
+- Billing check could also flag memberships marked Payment failed whose Stripe
+  subscription is active again, with a "mark active" action.
+- Admin sidebar hydration warning on Members / Memberships / Attendance pages
+  (`<aside><nav>`: server renders a group's count badge, client its chevron).
+  Present before this work; harmless but noisy in dev.
+- Reports "Total Members" and the belt chart count every profile, including
+  guardians and former members.
 
 **Shipped 2026-11-22**: contrast sweep of 45 public pages (invisible
 `/for/*` headings, grey-on-navy hero text, gold and pale-grey text on white,

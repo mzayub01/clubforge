@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle, Search, Calendar, Clock, User, UserPlus, AlertCircle } from 'lucide-react';
 import { useGuardianContacts } from '@/hooks/useGuardianContacts';
+import { useMemberCategories } from '@/hooks/useMemberCategories';
 import { adminFetch, adminInsert, adminDeleteById } from '@/lib/admin-api';
 import type { Class, Profile, Attendance } from '@/lib/types';
 
@@ -10,6 +11,10 @@ const DAYS_OF_WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'F
 
 export default function AdminAttendancePage() {
     const { contactFor } = useGuardianContacts();
+    // The list shows people who train (active members, or a payment due) unless
+    // "show everyone" is ticked. If categories can't be loaded it shows everyone.
+    const { categoryOf, trains, ready: categoriesReady } = useMemberCategories();
+    const [showEveryone, setShowEveryone] = useState(false);
     const [classes, setClasses] = useState<Class[]>([]);
     const [members, setMembers] = useState<Profile[]>([]);
     const [memberMap, setMemberMap] = useState<Record<string, Profile>>({});
@@ -109,12 +114,28 @@ export default function AdminAttendancePage() {
         fetchAttendance();
     };
 
-    const filteredMembers = members.filter(member => {
+    const matchesSearch = (member: Profile) => {
         const query = searchQuery.toLowerCase();
         const fullName = `${member.first_name} ${member.last_name}`.toLowerCase();
-        const email = member.email.toLowerCase();
+        const email = (member.email || '').toLowerCase();
         return fullName.includes(query) || email.includes(query);
-    });
+    };
+    const trainingOnly = categoriesReady && !showEveryone;
+    const listedMembers = trainingOnly ? members.filter(m => trains(m.user_id)) : members;
+    const filteredMembers = listedMembers.filter(matchesSearch);
+    // People the search would find if "show everyone" were ticked
+    const hiddenMatches = trainingOnly && searchQuery
+        ? members.filter(m => !trains(m.user_id) && matchesSearch(m)).length
+        : 0;
+
+    /** Small tag for anyone on the list who is not an ordinary active member */
+    const categoryTag = (userId: string): { text: string; className: string } | null => {
+        const c = categoryOf(userId);
+        if (!c || c.category === 'active') return null;
+        if (c.category === 'payment_due') return { text: 'Payment due', className: 'badge badge-gold' };
+        if (c.category === 'former') return { text: 'Former member', className: 'badge badge-gray' };
+        return { text: 'Not a member', className: 'badge badge-gray' };
+    };
 
     const checkedInIds = new Set(attendance.map(a => a.user_id));
 
@@ -198,6 +219,23 @@ export default function AdminAttendancePage() {
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                 />
                             </div>
+                            {categoriesReady && (
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginTop: 'var(--space-3)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={showEveryone}
+                                        onChange={(e) => setShowEveryone(e.target.checked)}
+                                    />
+                                    <span>
+                                        Show everyone
+                                        <span style={{ color: 'var(--text-tertiary)' }}>
+                                            {showEveryone
+                                                ? ` — all ${members.length} profiles, including former members, guardians and staff`
+                                                : ` — listing the ${listedMembers.length} current members; tick for a drop-in, former member or member of staff`}
+                                        </span>
+                                    </span>
+                                </label>
+                            )}
                         </div>
 
                         <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
@@ -206,10 +244,13 @@ export default function AdminAttendancePage() {
                                     <div className="spinner" />
                                 </div>
                             ) : filteredMembers.length === 0 ? (
-                                <p style={{ color: 'var(--text-secondary)', textAlign: 'center' }}>No members found</p>
+                                <p style={{ color: 'var(--text-secondary)', textAlign: 'center' }}>
+                                    {trainingOnly ? 'No current members found' : 'No members found'}
+                                </p>
                             ) : (
                                 filteredMembers.slice(0, 20).map((member) => {
                                     const isCheckedIn = checkedInIds.has(member.user_id);
+                                    const tag = categoryTag(member.user_id);
                                     return (
                                         <div
                                             key={member.id}
@@ -226,8 +267,9 @@ export default function AdminAttendancePage() {
                                                     {member.first_name?.[0]}{member.last_name?.[0]}
                                                 </div>
                                                 <div>
-                                                    <p style={{ fontWeight: '500', margin: 0, fontSize: 'var(--text-sm)' }}>
+                                                    <p style={{ fontWeight: '500', margin: 0, fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                                                         {member.first_name} {member.last_name}
+                                                        {tag && <span className={tag.className} style={{ fontSize: '10px' }}>{tag.text}</span>}
                                                     </p>
                                                     <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', margin: 0 }}>
                                                         {contactFor(member.email).label}
@@ -253,6 +295,17 @@ export default function AdminAttendancePage() {
                                 })
                             )}
                         </div>
+                        {/* The search also matched people kept off the default list */}
+                        {hiddenMatches > 0 && (
+                            <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ marginTop: 'var(--space-3)', width: '100%', whiteSpace: 'normal' }}
+                                onClick={() => setShowEveryone(true)}
+                            >
+                                {hiddenMatches} more match{hiddenMatches === 1 ? '' : 'es'} among people who are not current members — show everyone
+                            </button>
+                        )}
                     </div>
                 </div>
 

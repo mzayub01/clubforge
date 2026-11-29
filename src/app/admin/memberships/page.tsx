@@ -6,6 +6,7 @@ import type { BillingIssue, BillingTotals } from '@/lib/billing-classify';
 import { useGuardianContacts } from '@/hooks/useGuardianContacts';
 import { adminFetch, adminFetchOne, adminInsert, adminUpdateById } from '@/lib/admin-api';
 import ModalPortal from '@/components/admin/ModalPortal';
+import { isEndedStatus } from '@/lib/member-category';
 
 interface Membership {
     id: string;
@@ -48,7 +49,20 @@ interface Member {
     email: string;
 }
 
-const STATUS_OPTIONS = ['active', 'inactive', 'pending', 'cancelled'];
+// "Inactive" always did exactly what "Cancelled" does (ends the membership and
+// cancels the Stripe subscription), so it is no longer offered. Records that
+// still carry it keep showing it, and both count as ended.
+const STATUS_OPTIONS = ['active', 'pending', 'cancelled'];
+const STATUS_LABEL: Record<string, string> = {
+    active: 'Active',
+    pending: 'Payment due',
+    cancelled: 'Cancelled',
+    inactive: 'Inactive (same as Cancelled)',
+};
+const statusLabel = (status: string) => STATUS_LABEL[status] || status.charAt(0).toUpperCase() + status.slice(1);
+/** The options to offer for a membership currently in `current` status */
+const statusOptionsFor = (current?: string | null) =>
+    current && !STATUS_OPTIONS.includes(current) ? [...STATUS_OPTIONS, current] : STATUS_OPTIONS;
 
 export default function AdminMembershipsPage() {
     const { contactFor } = useGuardianContacts();
@@ -141,6 +155,7 @@ export default function AdminMembershipsPage() {
     // Stats
     const activeCount = memberships.filter(m => m.status === 'active').length;
     const pendingCount = memberships.filter(m => m.status === 'pending').length;
+    const endedCount = memberships.filter(m => isEndedStatus(m.status)).length;
 
     // Filter memberships
     const filteredMemberships = memberships.filter(m => {
@@ -148,7 +163,8 @@ export default function AdminMembershipsPage() {
             `${m.profile?.first_name} ${m.profile?.last_name}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
             m.profile?.email?.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesLocation = filterLocation === 'all' || m.location_id === filterLocation;
-        const matchesStatus = filterStatus === 'all' || m.status === filterStatus;
+        const matchesStatus = filterStatus === 'all'
+            || (filterStatus === 'ended' ? isEndedStatus(m.status) : m.status === filterStatus);
         const matchesMultisite = filterMultisite === 'all' ||
             (filterMultisite === 'multisite' && m.membership_type?.is_multisite) ||
             (filterMultisite === 'primary' && !m.membership_type?.is_multisite);
@@ -433,8 +449,12 @@ export default function AdminMembershipsPage() {
                     <p className="stat-value" style={{ color: 'var(--color-green)' }}>{activeCount}</p>
                 </div>
                 <div className="stat-card glass-card">
-                    <p className="stat-label">Pending</p>
+                    <p className="stat-label">Payment due</p>
                     <p className="stat-value" style={{ color: 'var(--color-gold)' }}>{pendingCount}</p>
+                </div>
+                <div className="stat-card glass-card">
+                    <p className="stat-label">Ended</p>
+                    <p className="stat-value" style={{ color: 'var(--text-secondary)' }}>{endedCount}</p>
                 </div>
             </div>
 
@@ -469,9 +489,9 @@ export default function AdminMembershipsPage() {
                     style={{ width: 'auto', minWidth: '120px' }}
                 >
                     <option value="all">All Status</option>
-                    {STATUS_OPTIONS.map(status => (
-                        <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>
-                    ))}
+                    <option value="active">Active</option>
+                    <option value="pending">Payment due</option>
+                    <option value="ended">Ended (former members)</option>
                 </select>
                 <select
                     className="form-input"
@@ -495,7 +515,7 @@ export default function AdminMembershipsPage() {
                                 <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Location</th>
                                 <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Plan</th>
                                 <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Status</th>
-                                <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Start Date</th>
+                                <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'left', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Started / ended</th>
                                 <th style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right', fontWeight: '600', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>Actions</th>
                             </tr>
                         </thead>
@@ -550,9 +570,9 @@ export default function AdminMembershipsPage() {
                                                     membership.status === 'pending' ? 'rgba(234, 179, 8, 0.1)' : 'var(--bg-secondary)',
                                             }}
                                         >
-                                            {STATUS_OPTIONS.map(status => (
+                                            {statusOptionsFor(membership.status).map(status => (
                                                 <option key={status} value={status}>
-                                                    {status.charAt(0).toUpperCase() + status.slice(1)}
+                                                    {statusLabel(status)}
                                                 </option>
                                             ))}
                                         </select>
@@ -563,6 +583,11 @@ export default function AdminMembershipsPage() {
                                             month: 'short',
                                             year: 'numeric',
                                         }) : '-'}
+                                        {isEndedStatus(membership.status) && (
+                                            <span style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>
+                                                {membership.end_date ? `Ended ${formatDay(membership.end_date)}` : 'Ended (date not recorded)'}
+                                            </span>
+                                        )}
                                     </td>
                                     <td style={{ padding: 'var(--space-3) var(--space-4)', textAlign: 'right' }}>
                                         <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -679,9 +704,9 @@ export default function AdminMembershipsPage() {
                                         value={formData.status}
                                         onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                                     >
-                                        {STATUS_OPTIONS.map(status => (
+                                        {statusOptionsFor(editingMembership?.status).map(status => (
                                             <option key={status} value={status}>
-                                                {status.charAt(0).toUpperCase() + status.slice(1)}
+                                                {statusLabel(status)}
                                             </option>
                                         ))}
                                     </select>

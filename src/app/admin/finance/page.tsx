@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { createAdminClient as createAdminClientDirect } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { headers } from 'next/headers';
+import { isEndedStatus } from '@/lib/member-category';
 import {
     PoundSterling,
     Users,
@@ -97,7 +98,7 @@ export default async function AdminFinancePage() {
             membership_type:membership_types(id, name, price)
         `)
         .eq('tenant_id', tenantId)
-        .in('status', ['active', 'pending', 'cancelled']);
+        .in('status', ['active', 'pending', 'cancelled', 'inactive']);
 
     // Fetch paid event RSVPs with event details for THIS tenant
     const { data: eventRsvps } = await supabase
@@ -188,9 +189,10 @@ export default async function AdminFinancePage() {
         const status = m.status as string;
 
         // Track subscription status
-        if (status === 'cancelled') {
+        // "Inactive" is the older name for cancelled: both are ended memberships
+        if (isEndedStatus(status)) {
             cancelledCount += 1;
-            return; // Don't count cancelled in revenue
+            return; // Don't count ended memberships in revenue
         }
 
         if (status === 'pending') {

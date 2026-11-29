@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle, Calendar, Clock, Search, UserPlus, AlertCircle, Users } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase/client';
+import { useMemberCategories } from '@/hooks/useMemberCategories';
 
 interface Class {
     id: string;
@@ -43,6 +44,10 @@ export default function InstructorAttendancePage() {
     const [loading, setLoading] = useState(true);
     const [marking, setMarking] = useState<string | null>(null);
     const [success, setSuccess] = useState('');
+    // The list shows people who train unless "show everyone" is ticked. If the
+    // categories can't be loaded it shows everyone, as it always did.
+    const { categoryOf, trains, ready: categoriesReady } = useMemberCategories();
+    const [showEveryone, setShowEveryone] = useState(false);
 
     const supabase = getSupabaseClient();
 
@@ -153,10 +158,24 @@ export default function InstructorAttendancePage() {
         }
     };
 
-    const filteredMembers = members.filter(m =>
+    const matchesSearch = (m: Member) =>
         searchQuery === '' ||
-        `${m.first_name} ${m.last_name}`.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+        `${m.first_name} ${m.last_name}`.toLowerCase().includes(searchQuery.toLowerCase());
+    const trainingOnly = categoriesReady && !showEveryone;
+    // Anyone already checked in stays on the list so they can still be removed
+    const listedMembers = trainingOnly
+        ? members.filter(m => trains(m.user_id) || attendance.some(a => a.user_id === m.user_id))
+        : members;
+    const filteredMembers = listedMembers.filter(matchesSearch);
+    // People the search would find if "show everyone" were ticked
+    const hiddenMatches = trainingOnly && searchQuery
+        ? members.filter(m => !listedMembers.includes(m) && matchesSearch(m)).length
+        : 0;
+    const categoryTag = (userId: string): string | null => {
+        const c = categoryOf(userId)?.category;
+        if (!c || c === 'active' || c === 'payment_due') return null;
+        return c === 'former' ? 'Former member' : 'Not a member';
+    };
 
     const currentClass = classes.find(c => c.id === selectedClass);
 
@@ -253,12 +272,36 @@ export default function InstructorAttendancePage() {
                         />
                     </div>
 
+                    {categoriesReady && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={showEveryone}
+                                onChange={(e) => setShowEveryone(e.target.checked)}
+                            />
+                            <span>
+                                Show everyone
+                                <span style={{ color: 'var(--text-tertiary)' }}>
+                                    {showEveryone
+                                        ? ` — all ${members.length} profiles, including former members, guardians and staff`
+                                        : ` — listing the ${listedMembers.length} current members; tick for a drop-in, former member or member of staff`}
+                                </span>
+                            </span>
+                        </label>
+                    )}
+
                     {/* Member List */}
                     <div className="card">
                         <div className="card-body" style={{ padding: 0 }}>
+                            {filteredMembers.length === 0 && (
+                                <p style={{ color: 'var(--text-secondary)', textAlign: 'center', padding: 'var(--space-6)', margin: 0 }}>
+                                    {trainingOnly ? 'No current members found' : 'No members found'}
+                                </p>
+                            )}
                             {filteredMembers.map((member, index) => {
                                 const isPresent = attendance.some(a => a.user_id === member.user_id);
                                 const isMarking = marking === member.user_id;
+                                const tag = categoryTag(member.user_id);
 
                                 return (
                                     <div
@@ -288,8 +331,9 @@ export default function InstructorAttendancePage() {
                                                 {isPresent ? <CheckCircle size={18} /> : `${member.first_name[0]}${member.last_name[0]}`}
                                             </div>
                                             <div>
-                                                <p style={{ fontWeight: '500', margin: 0 }}>
+                                                <p style={{ fontWeight: '500', margin: 0, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                                                     {member.first_name} {member.last_name}
+                                                    {tag && <span className="badge badge-gray" style={{ fontSize: '10px' }}>{tag}</span>}
                                                 </p>
                                                 <span className={`badge badge-${member.belt_rank || 'gray'}`} style={{ fontSize: 'var(--text-xs)', textTransform: 'capitalize' }}>
                                                     {member.belt_rank || 'white'} belt
@@ -309,6 +353,18 @@ export default function InstructorAttendancePage() {
                             })}
                         </div>
                     </div>
+
+                    {/* The search also matched people kept off the default list */}
+                    {hiddenMatches > 0 && (
+                        <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ marginTop: 'var(--space-3)', width: '100%', whiteSpace: 'normal' }}
+                            onClick={() => setShowEveryone(true)}
+                        >
+                            {hiddenMatches} more match{hiddenMatches === 1 ? '' : 'es'} among people who are not current members — show everyone
+                        </button>
+                    )}
                 </>
             )}
         </div>

@@ -9,6 +9,7 @@ import {
     ArrowUpRight, Clock, CreditCard
 } from 'lucide-react';
 import SetupWizard from '@/components/admin/SetupWizard';
+import { ownStanding } from '@/lib/member-category';
 
 export const metadata = {
     title: 'Admin Dashboard | ClubForge',
@@ -72,7 +73,7 @@ export default async function AdminDashboard() {
     ] = await Promise.all([
         admin.from('profiles').select('*', { count: 'exact', head: true }).eq('tenant_id', tenantId),
         // People, not rows: the same buckets the Members page uses
-        admin.from('memberships').select('user_id, status').eq('tenant_id', tenantId),
+        admin.from('memberships').select('user_id, status, stripe_subscription_id, end_date').eq('tenant_id', tenantId),
         admin.from('classes').select('*', { count: 'exact', head: true }).eq('tenant_id', tenantId).eq('is_active', true),
         admin.from('attendance').select('*', { count: 'exact', head: true }).eq('tenant_id', tenantId)
             .gte('class_date', new Date().toISOString().split('T')[0]),
@@ -89,18 +90,27 @@ export default async function AdminDashboard() {
             .limit(5),
     ]);
 
-    // Membership buckets by PERSON, matching /admin/members:
-    //   Active  = at least one active membership
-    //   Pending = a pending membership and no active one
-    const activeUserIds = new Set<string>();
-    const pendingUserIds = new Set<string>();
-    (membershipRows || []).forEach((m: { user_id: string; status: string }) => {
-        if (m.status === 'active') activeUserIds.add(m.user_id);
-        else if (m.status === 'pending') pendingUserIds.add(m.user_id);
+    // Membership buckets by PERSON, using the same rule as /admin/members
+    // (lib/member-category):
+    //   Active      = at least one active membership
+    //   Payment due = a membership awaiting payment and no active one, split into
+    //                 a failed payment vs a sign-up that was never paid for
+    type MembershipRow = { user_id: string; status: string; stripe_subscription_id: string | null; end_date: string | null };
+    const rowsByUser = new Map<string, MembershipRow[]>();
+    ((membershipRows || []) as MembershipRow[]).forEach(m => {
+        const list = rowsByUser.get(m.user_id);
+        if (list) list.push(m); else rowsByUser.set(m.user_id, [m]);
     });
-    activeUserIds.forEach(id => pendingUserIds.delete(id));
-    const activeMembers = activeUserIds.size;
-    const pendingMembers = pendingUserIds.size;
+    let activeMembers = 0;
+    let paymentFailedMembers = 0;
+    let signupIncompleteMembers = 0;
+    rowsByUser.forEach(rows => {
+        const standing = ownStanding(rows);
+        if (standing.state === 'active') activeMembers++;
+        else if (standing.paymentDue === 'payment_failed') paymentFailedMembers++;
+        else if (standing.paymentDue === 'signup_incomplete') signupIncompleteMembers++;
+    });
+    const pendingMembers = paymentFailedMembers + signupIncompleteMembers;
 
     // Calculate MRR
     const allActiveMemberships = revenueResult?.data || [];
@@ -133,9 +143,9 @@ export default async function AdminDashboard() {
             href: '/admin/members?status=has-active',
         },
         {
-            label: 'Pending Payment',
+            label: 'Payment Due',
             value: pendingMembers,
-            hint: 'chose a plan, not yet paid',
+            hint: `${paymentFailedMembers} payment failed · ${signupIncompleteMembers} sign-up not completed`,
             icon: Users,
             color: '#F59E0B',
             href: '/admin/members?status=pending-payment',
@@ -143,10 +153,10 @@ export default async function AdminDashboard() {
         {
             label: 'Total Profiles',
             value: totalMembers || 0,
-            hint: 'members, children, guardians & staff',
+            hint: 'members, former members, guardians & staff',
             icon: Users,
             color: 'var(--color-gold)',
-            href: '/admin/members',
+            href: '/admin/members?status=all',
         },
         {
             label: 'Active Classes',

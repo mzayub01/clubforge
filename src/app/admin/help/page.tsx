@@ -196,10 +196,17 @@ Each membership type needs:
                 content: `View all memberships at **Admin → Members → Memberships**.
 
 **Statuses**:
-- 🟢 **Active** — Current, paid-up membership
-- 🟡 **Pending** — Registered but awaiting payment (or manual activation)
-- 🔴 **Expired** — Membership has lapsed
-- ⏸️ **Cancelled** — Member or admin cancelled
+- 🟢 **Active** — Current, live membership
+- 🟡 **Payment due** — Either a payment that failed for someone who was paying, or a new sign-up who chose a plan and never paid
+- ⏸️ **Cancelled** — The membership has ended. The person becomes a **Former member**
+
+**Who is who on the Members page** — every person falls into exactly one group, worked out from their memberships:
+- **Active members** — at least one live membership
+- **Payment due** — the people to chase: *payment failed* or *sign-up not completed*
+- **Former members** — their membership was cancelled or ended. They are kept out of the main list and the check-in lists, but nothing is deleted: profile, grades and attendance history all stay. Click the **Former Members** card to see them, most recent leavers first. If they rejoin they move back to Active automatically
+- **Not members** — guardians of current members, staff, and people who registered but never chose a plan
+
+A guardian whose children have all left is listed with the former members too.
 
 **Actions you can take**:
 - **Activate** — Approve pending memberships

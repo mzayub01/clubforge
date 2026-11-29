@@ -169,12 +169,36 @@ export async function POST(request: NextRequest) {
         if (subscription.status === 'past_due') {
             const supabase = await createAdminClient();
 
+            // Only a live membership becomes "payment due". A membership the club
+            // has already cancelled must stay cancelled even if a subscription
+            // left running in Stripe later fails (Billing check finds those).
             await supabase
                 .from('memberships')
                 .update({ status: 'pending' })
-                .eq('stripe_subscription_id', subscription.id);
+                .eq('stripe_subscription_id', subscription.id)
+                .eq('status', 'active');
 
             console.log('[Connect Webhook] Subscription past due:', subscription.id);
+        }
+
+        // The overdue payment went through (a retry succeeded, or the member
+        // updated their card): the membership is live again. Without this it
+        // stayed "pending" for good, so a paying member kept showing as
+        // "Payment failed" and was left off rosters and announcements. Only a
+        // membership still waiting on that payment is touched; one the club has
+        // since cancelled stays cancelled.
+        const previous = (event.data.previous_attributes || {}) as Partial<Stripe.Subscription>;
+        const wasOverdue = previous.status === 'past_due' || previous.status === 'unpaid';
+        if (subscription.status === 'active' && wasOverdue) {
+            const supabase = await createAdminClient();
+
+            await supabase
+                .from('memberships')
+                .update({ status: 'active' })
+                .eq('stripe_subscription_id', subscription.id)
+                .eq('status', 'pending');
+
+            console.log('[Connect Webhook] Subscription payment recovered:', subscription.id);
         }
     }
 

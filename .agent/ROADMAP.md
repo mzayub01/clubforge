@@ -7,10 +7,31 @@
 
 ## Next session — pick up here (as of 2026-11-29)
 
-**Open bug — start here**
+**Where we stopped (end of 2026-11-29)**
+- Everything is committed, pushed and live on `main`. That session shipped, in
+  order: member categories for HaMeem (af62ab4), the demo-club cancel fix
+  (a49227c), and the club signup + first-run rework (2f45a1c). All three were
+  checked on the live site.
+- The owner's priority is the **marketing campaign**, so new-club signup and
+  setup come first. The owner has the full report on the signup review and has
+  not yet answered its decisions: the first four items under "Owner actions
+  still pending" (pricing-page currencies, existing clubs' billing status,
+  preselected plan, one real production signup).
+- Most useful next work for the campaign, if the owner agrees: the "Found, not
+  fixed (signup review)" list below (no email when a club is created; nothing
+  happens when a trial ends or the card page is skipped; Settings → Plan
+  wording), then the public-claims items (`/pricing`, the city pages' "free
+  tier").
+- The owner was given a plain-English summary of member categories to pass on
+  to HaMeem (2026-11-29). Ask whether HaMeem has replied.
+- Nothing in the lists below has been started. Ask before starting the
+  forgot-password bug: the owner parked it.
+
+**Open bug (parked by the owner on 2026-11-22; ask before starting)**
 - [ ] **HaMeem forgot-password STILL not arriving (reported again 2026-11-22,
       after fix 1da4bc6 of 2026-11-09).** Parked by the owner in favour of the
-      homepage work; not yet investigated. First checks: Vercel logs for
+      homepage work, and still parked on 2026-11-29 (signup work came first);
+      not yet investigated. First checks: Vercel logs for
       `[forgot-password]` lines (the route logs "no account for …", "reset link
       sent … resend <id>" or the failure reason), then the Resend dashboard for
       that id (delivered / bounced / spam), then whether the member is typing
@@ -193,9 +214,11 @@ status ↔ Stripe".
   "update your card" instead.
 - Billing check could also flag memberships marked Payment failed whose Stripe
   subscription is active again, with a "mark active" action.
-- Admin sidebar hydration warning on Members / Memberships / Attendance pages
-  (`<aside><nav>`: server renders a group's count badge, client its chevron).
-  Present before this work; harmless but noisy in dev.
+- ~~Admin sidebar hydration warning on Members / Memberships / Attendance pages
+  (`<aside><nav>`: server renders a group's count badge, client its chevron).~~
+  The count badge was removed in 2f45a1c, which takes away the cause. Not
+  re-checked on those three pages afterwards; if the warning is still in the
+  dev console, look at the chevron's collapsed state.
 - Reports "Total Members" and the belt chart count every profile, including
   guardians and former members.
 
@@ -311,7 +334,7 @@ Owner: grant GSC access per SEO_PLAN section 4; decide X/Twitter profile.
 - Stripe plans config (`stripe-plans.ts`) — plan mapping + price ID placeholders
 - Service-role Supabase client (`supabase/admin.ts`) — for provisioning
 - Trial management utilities (`trial.ts`) — 14-day countdown + warnings
-- 5-step onboarding wizard (`/get-started`) — Your Details → Club → Location → Plan → Review
+- 5-step onboarding wizard (`/get-started`) — Your Details → Club → Location → Plan → Review (reworked 2026-11-29 to 3 steps + the card page: see DECISIONS "Club signup and first run")
 - Provisioning API (`/api/onboard`) — atomic pipeline: auth → tenant → profile → member → location → Stripe
 - Slug availability API (`/api/check-slug`) — with reserved word blocking
 - Updated types: `SubscriptionTier` → `'starter' | 'pro' | 'elite'`

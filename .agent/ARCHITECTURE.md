@@ -1,6 +1,6 @@
 # ClubForge — Project Architecture & Context
 
-> **Last updated:** 2026-10-01 (Phase 4 in progress — see "Recent additions (2026-09)" below for the session's new modules/endpoints)
+> **Last updated:** 2026-11-29 (Phase 4 in progress — see "Recent additions (2026-09)" below for new modules/endpoints; each row is labelled with its date)
 > **Repository:** `c:\Users\user\dev\dojohub`
 > **Live Domain:** `clubforgehq.com`
 
@@ -116,7 +116,7 @@ src/
 │   │   ├── faq/              # SaaS FAQ (16 questions)
 │   │   ├── privacy/          # SaaS privacy policy
 │   │   ├── terms/            # SaaS terms of service
-│   │   ├── get-started/      # Club owner onboarding wizard (5-step)
+│   │   ├── get-started/      # Club owner signup (3 steps + Stripe card page)
 │   │   ├── login/            # Auth
 │   │   └── register/         # Member registration (1700 lines, per-tenant in Phase 4)
 │   │

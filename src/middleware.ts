@@ -109,6 +109,18 @@ export async function middleware(request: NextRequest) {
     // -----------------------------------------------
     const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN || 'clubforgehq.com';
     const rawHostname = host.split(':')[0]; // strip port
+
+    // www.clubforgehq.com is not a club. It used to be treated as one called
+    // "www" (an empty page, and every marketing path bounced to it), so send
+    // it to the main site, keeping the path and query (SEO plan A3).
+    if (rawHostname.toLowerCase() === `www.${baseDomain}`) {
+        const url = request.nextUrl.clone();
+        url.host = baseDomain;
+        url.port = '';
+        url.protocol = 'https';
+        return NextResponse.redirect(url, 301);
+    }
+
     // Strip www. prefix for custom domain matching (DB stores apex domain)
     const hostname = rawHostname.startsWith('www.') ? rawHostname.slice(4) : rawHostname;
     const isWww = rawHostname.startsWith('www.');

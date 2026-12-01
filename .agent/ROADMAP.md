@@ -1,11 +1,19 @@
 # ClubForge — Roadmap & Progress
 
-> **Last updated:** 2026-11-29
+> **Last updated:** 2026-12-01
 > **Current Phase:** Phase 4 in progress (Member Experience) · Phase 5 started early (platform tenant health view)
 
 ---
 
 ## Next session — pick up here (as of 2026-11-29)
+
+**Shipped 2026-12-01**: Google Ads have started. The Google Tag Manager
+container `GTM-KDN9QSTC` now loads on ClubForge's own public pages only (not on
+clubs' sites, the signed-in app, or sign-in / password pages), with Google
+consent mode wired to the existing cookie banner (denied until "Accept All").
+Privacy policy section 9 rewritten to match, with a "Change my cookie choice"
+button. `www.clubforgehq.com` now redirects to the main site (it showed an
+empty page). Rules in DECISIONS "Advertising tag".
 
 **Where we stopped (end of 2026-11-29)**
 - Everything is committed, pushed and live on `main`. That session shipped, in
@@ -40,6 +48,23 @@
       for one affected member's email and the time they tried.
 
 **Owner actions still pending**
+- [ ] **Advertising tag: tell the person running Google Ads (2026-12-01).**
+      (1) The container is live on clubforgehq.com public pages; they can
+      confirm with Tag Assistant. (2) The site sends consent mode signals:
+      everything is denied until the visitor presses "Accept All", so any
+      non-Google tag they add must be set to require consent in Tag Manager.
+      (3) Adverts must point at `clubforgehq.com`, not a club address.
+- [ ] **Decide: what counts as a sign-up for the adverts (2026-12-01).** The
+      tag cannot see a sign-up today: after the card page the owner lands on
+      their club's own address, where the tag does not run. Options: push an
+      event to `dataLayer` on `/get-started` when the club is created (before
+      the card page), or load the tag on the owner's first dashboard visit
+      (`/admin?welcome=1`) so "card entered" can be counted. Ask the ads
+      person which moment they want; not built.
+- [ ] **Read the new privacy policy wording (2026-12-01).** Section 7 (Google
+      added) and section 9 (Cookies) of `/privacy` were rewritten so they are
+      true now that advertising cookies exist. Have whoever looks after the
+      legal text confirm it.
 - [ ] **Pricing page shows prices Stripe does not charge (2026-11-29).** Plans
       are billed in pounds; for a card in another currency Stripe converts at
       its own rate (test run: Starter shown as AED 195.12, the site's fixed

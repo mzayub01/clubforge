@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Shield } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import CookieSettingsButton from '@/components/CookieSettingsButton';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata = {
@@ -26,7 +27,7 @@ export default async function PrivacyPage() {
                     <div style={{ maxWidth: '700px', margin: '0 auto' }}>
                         <Shield size={40} color="var(--color-gold)" style={{ marginBottom: 'var(--space-4)' }} />
                         <h1 style={{ marginBottom: 'var(--space-4)' }}>Privacy Policy</h1>
-                        <p style={{ color: 'var(--text-secondary)' }}>Last updated: February 2026</p>
+                        <p style={{ color: 'var(--text-secondary)' }}>Last updated: December 2026</p>
                     </div>
                 </section>
 
@@ -98,6 +99,7 @@ export default async function PrivacyPage() {
                                 <li><strong>Cloud Database Provider</strong> — secure database hosting and authentication</li>
                                 <li><strong>Stripe</strong> — payment processing</li>
                                 <li><strong>Cloud Hosting Provider</strong> — application hosting and content delivery</li>
+                                <li><strong>Google (Tag Manager and Google Ads)</strong> — on our own website only, and only with your permission: counting visits and measuring how our adverts perform</li>
                             </ul>
                             <p>Each service has its own privacy policy and is GDPR-compliant.</p>
 
@@ -114,7 +116,16 @@ export default async function PrivacyPage() {
 
                             <h2 style={{ color: 'var(--text-primary)' }}>9. Cookies</h2>
                             <p>
-                                ClubForge uses essential cookies only — for authentication and session management. We do not use tracking, advertising, or analytics cookies.
+                                <strong>Essential cookies.</strong> ClubForge uses essential cookies for signing in and keeping you signed in. These are always on, because the platform does not work without them.
+                            </p>
+                            <p>
+                                <strong>Advertising and measurement cookies, on our own website only.</strong> On clubforgehq.com we use Google Tag Manager and Google Ads to count visits and to see whether our adverts lead to sign-ups. These cookies are only set if you choose &ldquo;Accept All&rdquo; on the cookie banner. If you choose &ldquo;Essential Only&rdquo;, they are not set. You can change your mind at any time:
+                            </p>
+                            <p>
+                                <CookieSettingsButton />
+                            </p>
+                            <p>
+                                <strong>Club websites and member accounts.</strong> We do not use advertising or tracking cookies on a club&apos;s own ClubForge site, or inside member, instructor or admin accounts.
                             </p>
 
                             <h2 style={{ color: 'var(--text-primary)' }}>10. Contact</h2>

@@ -6,6 +6,7 @@ import CookieConsent from "@/components/CookieConsent";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { OrganizationSchema, WebSiteSchema } from "@/components/structured-data";
+import { marketingTagScript } from "@/lib/marketing-tag";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -134,6 +135,10 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/logo-clubforge-icon.svg" />
         <link rel="alternate" hrefLang="en" href="https://clubforgehq.com" />
         <meta name="msvalidate.01" content="F910DE3CD3B5174E27B4D3E11E00DE9E" />
+        {/* Google Tag Manager for ClubForge's own adverts. This layout serves
+            every club's site too, so the script decides in the browser: it
+            only loads on ClubForge's public pages. See lib/marketing-tag.ts. */}
+        <script id="clubforge-marketing-tag" dangerouslySetInnerHTML={{ __html: marketingTagScript() }} />
       </head>
       <body style={{ fontFamily: 'var(--font-sans)' }}>
         <OrganizationSchema />

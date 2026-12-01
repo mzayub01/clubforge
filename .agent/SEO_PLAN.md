@@ -62,8 +62,9 @@ Zubair). Ship in order; batches are sized to about one session each.
       `revalidate` on blog/city pages. (S–M) Metric: TTFB/LCP, crawl stats.
 - [ ] **A2. Fix the title template.** Strip "| ClubForge" from every page-level
       `title`, or use `title: { absolute }` where a page wants its own. (S)
-- [ ] **A3. 301 `www.clubforgehq.com` → apex** in `src/middleware.ts` (extend
-      the existing custom-domain www branch to the base domain). (S)
+- [x] **A3. 301 `www.clubforgehq.com` → apex** in `src/middleware.ts`. Done
+      2026-12-01 with the advertising tag: by then www was being treated as a
+      club called "www" and served an empty page.
 - [ ] **A4. Fix `sameAs`** *(2026-11-22: dead Twitter link removed from the
       footer; the Organization schema `sameAs` still lists it)*: create the X/Twitter account or remove the link
       (owner decision); confirm Capterra/GetApp/G2 listings and add only live

@@ -1,6 +1,6 @@
 # ClubForge — Decision Log & Design Principles
 
-> **Last updated:** 2026-11-29 (Phase 4 in progress — latest sections: club signup and first run, member categories, membership↔Stripe sync on the demo club)
+> **Last updated:** 2026-12-01 (Phase 4 in progress — latest sections: advertising tag, club signup and first run, member categories, membership↔Stripe sync on the demo club)
 
 ---
 
@@ -348,6 +348,53 @@ earlier one running. Rules that follow:
   library against the platform's TEST account using trial subscriptions) and
   `node scripts/test-billing-classify.mjs` (pure). Cancelling a subscription
   never refunds past payments — that is done in the club's Stripe dashboard.
+
+### Advertising tag (Google Tag Manager): ClubForge's own public pages only (2026-12-01)
+Google Ads started and the owner was asked to put container `GTM-KDN9QSTC` on
+"all public pages". Rules:
+- **Only on ClubForge's own website.** The root layout serves every host (the
+  marketing site, each club's sub-domain and custom domain, the signed-in
+  app), so the tag is gated by `src/lib/marketing-tag.ts`: the host must be
+  `clubforgehq.com` and the path must not be the app or a sign-in / password
+  page (`PRIVATE_PATH_PREFIXES`). Never on a club's site: those visitors are a
+  club's members, many of them children, and ClubForge is only their
+  processor. Never on localhost or a preview deployment, so test signups
+  cannot count as advert conversions.
+- **Sign-in and password pages are excluded** because their address can carry
+  an email (`/login?onboarded=true&email=…`) or a one-time token, which must
+  not reach an ad platform.
+- **Decided in the browser, not on the server**, so the homepage and
+  `/get-started` stay static (reading `headers()` in the root layout would
+  make every page dynamic). The inline script in `<head>` is Google's snippet
+  (dataLayer, gtag, `gtag('js')`, `gtm.js` async) with the host / path check
+  and the consent default in front. `gtag` must push the `arguments` object;
+  Google ignores plain arrays.
+- **Consent first.** Google consent mode: `ad_storage`, `ad_user_data`,
+  `ad_personalization` and `analytics_storage` are `denied` until the visitor
+  presses "Accept All" on the cookie banner, which until now stored a choice
+  that nothing read. The container still loads for everyone (Google gets
+  cookie-free pings and can model conversions); cookies need the yes. A yes
+  given before the banner mentioned adverts (stored without `v: 2`) does not
+  count and is asked again on marketing pages. This only governs Google's own
+  tags: a non-Google tag added to the container must be set to require
+  consent inside Tag Manager.
+- **The banner says what is true where it is shown**: advert wording on
+  ClubForge's public pages, the old wording everywhere else (nothing changed
+  for clubs). Privacy policy section 9 used to say "essential cookies only …
+  no tracking, advertising, or analytics cookies"; it is rewritten and has a
+  "Change my cookie choice" button (`CookieSettingsButton`, window event
+  `clubforge:cookie-settings`).
+- **Known limit:** the check runs once per full page load. A visitor who goes
+  from a public page to `/login` by an in-site link keeps the tag loaded until
+  the next full load (signing in to a club leaves the host, which is one).
+- **Sign-up conversions are not visible to the tag yet.** After the card page
+  the owner lands on their club's own address, where the tag does not run, and
+  nothing is pushed to `dataLayer` when a club is created. See ROADMAP.
+- `www.clubforgehq.com` now 301s to the main site in the middleware. It was
+  being treated as a club called "www": an empty page, with every marketing
+  path bounced back to it (SEO plan A3).
+- Tests: `node scripts/test-marketing-tag.mjs` runs the inline script in a
+  fake browser for each kind of host and page.
 
 ### Club signup and first run: written for owners who are not technical (2026-11-29)
 Reviewed end to end before the marketing campaign (walked on desktop and phone,

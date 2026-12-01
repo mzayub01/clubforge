@@ -3,32 +3,54 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { X, Shield } from 'lucide-react';
+import {
+    COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION, COOKIE_SETTINGS_EVENT,
+    isMarketingPage, needsCookieChoice, readCookieChoice, sendConsentToTag,
+} from '@/lib/marketing-tag';
 
-const COOKIE_CONSENT_KEY = 'clubforge_cookie_consent';
-
+// The banner is shown on every host. Only on ClubForge's own public pages does
+// the choice switch anything on: the advertising tag (lib/marketing-tag.ts).
 export default function CookieConsent() {
     const [visible, setVisible] = useState(false);
+    const [onMarketingPage, setOnMarketingPage] = useState(false);
 
     useEffect(() => {
+        const marketing = isMarketingPage(window.location.hostname, window.location.pathname);
+        const stored = () => {
+            try { return readCookieChoice(localStorage.getItem(COOKIE_CONSENT_KEY)); } catch { return null; }
+        };
+
         // Small delay so it doesn't flash on page load
         const timer = setTimeout(() => {
-            const consent = localStorage.getItem(COOKIE_CONSENT_KEY);
-            if (!consent) {
-                setVisible(true);
-            }
+            setOnMarketingPage(marketing);
+            if (needsCookieChoice(stored(), marketing)) setVisible(true);
         }, 1500);
-        return () => clearTimeout(timer);
+
+        // "Change my cookie choice" on the privacy page: forget the answer and ask again.
+        const reopen = () => {
+            try { localStorage.removeItem(COOKIE_CONSENT_KEY); } catch { /* storage blocked */ }
+            sendConsentToTag(false);
+            setOnMarketingPage(marketing);
+            setVisible(true);
+        };
+        window.addEventListener(COOKIE_SETTINGS_EVENT, reopen);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener(COOKIE_SETTINGS_EVENT, reopen);
+        };
     }, []);
 
-    const handleAccept = () => {
-        localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify({ accepted: true, date: new Date().toISOString() }));
+    const choose = (accepted: boolean) => {
+        try {
+            localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify({
+                accepted, date: new Date().toISOString(), v: COOKIE_CONSENT_VERSION,
+            }));
+        } catch { /* storage blocked: the choice still applies to this page */ }
+        sendConsentToTag(accepted);
         setVisible(false);
     };
-
-    const handleDecline = () => {
-        localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify({ accepted: false, date: new Date().toISOString() }));
-        setVisible(false);
-    };
+    const handleAccept = () => choose(true);
+    const handleDecline = () => choose(false);
 
     if (!visible) return null;
 
@@ -106,7 +128,9 @@ export default function CookieConsent() {
                             margin: '0 0 16px',
                             paddingRight: '16px',
                         }}>
-                            We use cookies to improve your experience and analyse site traffic. By continuing, you agree to our{' '}
+                            {onMarketingPage
+                                ? 'We use cookies to keep this site working. If you accept, we also use Google cookies to count visits and see how our adverts perform. Details in our '
+                                : 'We use cookies to improve your experience and analyse site traffic. By continuing, you agree to our '}
                             <Link
                                 href="/privacy"
                                 style={{ color: '#C5A456', textDecoration: 'underline', textUnderlineOffset: '2px' }}

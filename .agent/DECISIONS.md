@@ -393,6 +393,14 @@ Google Ads started and the owner was asked to put container `GTM-KDN9QSTC` on
 - `www.clubforgehq.com` now 301s to the main site in the middleware. It was
   being treated as a club called "www": an empty page, with every marketing
   path bounced back to it (SEO plan A3).
+- **Do not also push the classic `{ 'gtm.start': …, event: 'gtm.js' }`.** The
+  container takes `gtag('js', new Date())` as its start / page-view event
+  (checked on the live site 2026-12-01: the container's `gtm.start` equals the
+  snippet's date, and the Google Ads tag sent `en=page_view` with `gcs=G100`,
+  meaning consent denied, and set no cookie; `_gcl_au` appeared only after
+  "Accept All"). Pushing both would fire every page-view tag twice. No literal
+  `{event:'gtm.js'}` entry shows in `window.dataLayer` with this snippet; that
+  is normal.
 - Tests: `node scripts/test-marketing-tag.mjs` runs the inline script in a
   fake browser for each kind of host and page.
 

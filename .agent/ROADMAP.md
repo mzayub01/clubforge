@@ -5,7 +5,22 @@
 
 ---
 
-## Next session — pick up here (as of 2026-11-29)
+## Next session — pick up here (as of 2026-12-01)
+
+**Where we stopped (end of 2026-12-01)**
+- Everything is committed, pushed and live on `main` (last commits: 82ffc65
+  the advertising tag, 0ee9bee a docs note). Google Ads are running, so the
+  public site and signup are what matter most right now.
+- Waiting on the owner, newest first (details under "Owner actions still
+  pending"): brief the person running the adverts; say which moment counts as
+  a sign-up for the adverts (nothing reports one to the tag yet, not built);
+  read the new privacy policy wording. Then the four signup decisions from
+  2026-11-29, still unanswered.
+- Likely next work: the sign-up event for the adverts once the owner says
+  which moment to count, then the "Found, not fixed (signup review)" list.
+- Offered and not taken up: making the tag wait for "Accept All" before it
+  loads at all (stricter; Google would see far fewer visits). Today it loads
+  for everyone and only sets cookies after the yes.
 
 **Shipped 2026-12-01**: Google Ads have started. The Google Tag Manager
 container `GTM-KDN9QSTC` now loads on ClubForge's own public pages only (not on
@@ -15,7 +30,7 @@ Privacy policy section 9 rewritten to match, with a "Change my cookie choice"
 button. `www.clubforgehq.com` now redirects to the main site (it showed an
 empty page). Rules in DECISIONS "Advertising tag".
 
-**Where we stopped (end of 2026-11-29)**
+**Before that (end of 2026-11-29)**
 - Everything is committed, pushed and live on `main`. That session shipped, in
   order: member categories for HaMeem (af62ab4), the demo-club cancel fix
   (a49227c), and the club signup + first-run rework (2f45a1c). All three were

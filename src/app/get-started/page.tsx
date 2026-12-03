@@ -23,6 +23,7 @@ import Image from 'next/image';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
 import { clubHost, cleanSlugInput, slugify, slugProblem, slugProblemMessage } from '@/lib/club-slug';
 import { CURRENCIES, PRICING, detectCurrency, type CurrencyCode } from '@/lib/currency-config';
+import { goAfterSignup } from '@/lib/marketing-tag';
 import s from './get-started.module.css';
 
 // -----------------------------------------------
@@ -349,8 +350,9 @@ export default function GetStartedPage() {
                     clubName: form.clubName.trim(), slug: data.slug, checkoutUrl: data.stripeCheckoutUrl, createdAt: Date.now(),
                 } satisfies PendingClub);
             }
-            // Stay "busy" until the browser leaves, so a second click cannot create a second club
-            window.location.assign(next || `https://${clubHost(data.slug)}/login?onboarded=true`);
+            // Stay "busy" until the browser leaves, so a second click cannot create a second club.
+            // The club now exists: this is the one place a sign-up is reported to Google Ads.
+            goAfterSignup(next || `https://${clubHost(data.slug)}/login?onboarded=true`);
         } catch {
             setSubmitting(false);
             setNotice({ text: 'We could not reach ClubForge. Check your internet connection and try again. Nothing has been charged.' });

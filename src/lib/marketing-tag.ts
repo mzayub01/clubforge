@@ -26,6 +26,23 @@
 
 export const GTM_ID = 'GTM-KDN9QSTC';
 
+/**
+ * Google Ads "Sign-up" conversion (added 2026-12-03). Google's event snippet
+ * defines `gtag_report_conversion(url)`: it reports the conversion and then
+ * goes to `url`. It only counts something when it is called, and it is called
+ * in exactly one place: /get-started, once the club has really been created,
+ * on the way to the card page (goAfterSignup below).
+ */
+export const SIGNUP_CONVERSION = 'AW-18563585352/o5AmCNmLzsMdEMiq55NF';
+
+/**
+ * Longest a new owner waits for Google before being sent on anyway. Google's
+ * snippet only moves on when Google answers; with an ad blocker or a slow
+ * network that never happens, and the owner would be stranded before the card
+ * page. So the move happens when Google answers or after this long, once.
+ */
+export const CONVERSION_WAIT_MS = 1000;
+
 /** localStorage key holding the visitor's cookie choice. */
 export const COOKIE_CONSENT_KEY = 'clubforge_cookie_consent';
 
@@ -92,7 +109,8 @@ export function needsCookieChoice(choice: CookieChoice | null, onMarketingPage: 
 /**
  * The inline script for <head>. It is the snippet Google gave us (dataLayer,
  * gtag, `gtag('js')`, then gtm.js loaded async) with two things in front: the
- * host / path check, and the consent default.
+ * host / path check, and the consent default. It also defines Google's
+ * `gtag_report_conversion` (see SIGNUP_CONVERSION), with the wait limit added.
  */
 export function marketingTagScript(): string {
     return `(function(){try{
@@ -102,6 +120,13 @@ for(var i=0;i<P.length;i++){if(p===P[i]||p.indexOf(P[i]+'/')===0)return;}
 window.dataLayer=window.dataLayer||[];
 function gtag(){window.dataLayer.push(arguments);}
 window.gtag=gtag;
+window.gtag_report_conversion=function(url){
+var done=false;
+var callback=function(){if(done)return;done=true;if(typeof(url)!='undefined'){window.location=url;}};
+gtag('event','conversion',{'send_to':${JSON.stringify(SIGNUP_CONVERSION)},'event_callback':callback});
+setTimeout(callback,${CONVERSION_WAIT_MS});
+return false;
+};
 var ok=false;
 try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(COOKIE_CONSENT_KEY)})||'null');ok=!!c&&c.accepted===true&&c.v===${COOKIE_CONSENT_VERSION};}catch(e){}
 var v=ok?'granted':'denied';
@@ -110,6 +135,22 @@ gtag('js',new Date());
 var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtm.js?id=${GTM_ID}';
 document.head.appendChild(s);
 }catch(e){}})();`;
+}
+
+/**
+ * Leave the signup page for `url` (the card page), reporting the sign-up to
+ * Google Ads on the way where the tag is running. Anywhere else (localhost, a
+ * preview, a browser that blocked the script) it simply goes.
+ */
+export function goAfterSignup(url: string): void {
+    const report = (window as unknown as { gtag_report_conversion?: (url: string) => unknown }).gtag_report_conversion;
+    if (typeof report === 'function') {
+        try {
+            report(url);
+            return;
+        } catch { /* fall through: never keep the owner here */ }
+    }
+    window.location.assign(url);
 }
 
 /**

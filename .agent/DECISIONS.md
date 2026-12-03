@@ -1,6 +1,6 @@
 # ClubForge — Decision Log & Design Principles
 
-> **Last updated:** 2026-12-01 (Phase 4 in progress — latest sections: advertising tag, club signup and first run, member categories, membership↔Stripe sync on the demo club)
+> **Last updated:** 2026-12-03 (Phase 4 in progress — latest sections: advertising tag, club signup and first run, member categories, membership↔Stripe sync on the demo club)
 
 ---
 
@@ -387,9 +387,31 @@ Google Ads started and the owner was asked to put container `GTM-KDN9QSTC` on
 - **Known limit:** the check runs once per full page load. A visitor who goes
   from a public page to `/login` by an in-site link keeps the tag loaded until
   the next full load (signing in to a club leaves the host, which is one).
-- **Sign-up conversions are not visible to the tag yet.** After the card page
-  the owner lands on their club's own address, where the tag does not run, and
-  nothing is pushed to `dataLayer` when a club is created. See ROADMAP.
+- **A sign-up is reported when the club is created (2026-12-03).** The person
+  running the adverts supplied Google's event snippet (`gtag_report_conversion`,
+  `send_to` `AW-18563585352/o5AmCNmLzsMdEMiq55NF`, "call it when someone clicks
+  the chosen button"), without saying which button. The function is defined on
+  every public page by the inline script, and called in exactly one place:
+  `/get-started`, after `/api/onboard` has succeeded, on the way to the card
+  page (`goAfterSignup`). Not on "Start free trial" clicks (that would count
+  interest as sign-ups and teach Google to chase clicks), and not from the
+  "One step left: add your card" panel (no double count). This was Claude's
+  choice of moment, reported to the owner. "Card entered" still cannot be
+  counted: that happens on the club's own address, where the tag does not run.
+- **Google's snippet only moves on when Google answers.** With an ad blocker
+  it never does, and the owner would be stranded before the card page. So the
+  function also moves on after `CONVERSION_WAIT_MS` (1 s), once. Measured:
+  130 to 280 ms normally, about 1.1 s with Google blocked.
+- Checked with the real container (2026-12-03, club creation and the reply
+  from Google both faked, so nothing real was created or reported): the
+  container passes the gtag event to Google Ads' conversion endpoints with the
+  right account and label; `gcs=G100` and the cookie-free endpoint when consent
+  is denied, `G111` after "Accept All". A test signup on localhost reports
+  nothing.
+- **Enhanced conversions are not covered.** If they are switched on in the
+  Google Ads account, Google's tag reads the email typed into the signup form
+  and sends it hashed. The privacy policy does not say that. Tell the owner
+  before anyone enables it.
 - `www.clubforgehq.com` now 301s to the main site in the middleware. It was
   being treated as a club called "www": an empty page, with every marketing
   path bounced back to it (SEO plan A3).

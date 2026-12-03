@@ -1,23 +1,27 @@
 # ClubForge — Roadmap & Progress
 
-> **Last updated:** 2026-12-01
+> **Last updated:** 2026-12-03
 > **Current Phase:** Phase 4 in progress (Member Experience) · Phase 5 started early (platform tenant health view)
 
 ---
 
-## Next session — pick up here (as of 2026-12-01)
+## Next session — pick up here (as of 2026-12-03)
 
-**Where we stopped (end of 2026-12-01)**
-- Everything is committed, pushed and live on `main` (last commits: 82ffc65
-  the advertising tag, 0ee9bee a docs note). Google Ads are running, so the
-  public site and signup are what matter most right now.
+**Shipped 2026-12-03**: Google Ads "Sign-up" conversion. Google's event
+snippet (`gtag_report_conversion`) is on every ClubForge public page and is
+called once, when a club is created on `/get-started`, on the way to the card
+page. It moves on after 1 s even if Google never answers (ad blockers), so no
+owner is stranded. Rules in DECISIONS "Advertising tag".
+
+**Where we stopped (end of 2026-12-03)**
+- Everything is committed, pushed and live on `main`. Google Ads are running,
+  so the public site and signup are what matter most right now.
 - Waiting on the owner, newest first (details under "Owner actions still
-  pending"): brief the person running the adverts; say which moment counts as
-  a sign-up for the adverts (nothing reports one to the tag yet, not built);
-  read the new privacy policy wording. Then the four signup decisions from
-  2026-11-29, still unanswered.
-- Likely next work: the sign-up event for the adverts once the owner says
-  which moment to count, then the "Found, not fixed (signup review)" list.
+  pending"): confirm with the ads person that "sign-up" means club created;
+  ask them not to enable enhanced conversions unannounced; brief them on
+  consent; read the new privacy policy wording. Then the four signup
+  decisions from 2026-11-29, still unanswered.
+- Likely next work: the "Found, not fixed (signup review)" list.
 - Offered and not taken up: making the tag wait for "Accept All" before it
   loads at all (stricter; Google would see far fewer visits). Today it loads
   for everyone and only sets cookies after the yes.
@@ -69,13 +73,17 @@ empty page). Rules in DECISIONS "Advertising tag".
       everything is denied until the visitor presses "Accept All", so any
       non-Google tag they add must be set to require consent in Tag Manager.
       (3) Adverts must point at `clubforgehq.com`, not a club address.
-- [ ] **Decide: what counts as a sign-up for the adverts (2026-12-01).** The
-      tag cannot see a sign-up today: after the card page the owner lands on
-      their club's own address, where the tag does not run. Options: push an
-      event to `dataLayer` on `/get-started` when the club is created (before
-      the card page), or load the tag on the owner's first dashboard visit
-      (`/admin?welcome=1`) so "card entered" can be counted. Ask the ads
-      person which moment they want; not built.
+- [ ] **Confirm the moment a sign-up is counted (2026-12-03).** The ads person
+      sent Google's "Sign-up" conversion snippet without saying which button.
+      It now fires when the club is created on `/get-started` (after the last
+      signup step succeeds, before the card page). Tell them that is what the
+      number means: clubs created, including ones that never add a card. If
+      they wanted clicks on "Start free trial", or only clubs that added a
+      card, say so (the second needs the tag on the owner's first dashboard
+      visit, `/admin?welcome=1`; not built).
+- [ ] **Ask the ads person not to switch on "enhanced conversions" without
+      telling you (2026-12-03).** It makes Google read the email typed into
+      the signup form (sent hashed). The privacy policy does not cover that.
 - [ ] **Read the new privacy policy wording (2026-12-01).** Section 7 (Google
       added) and section 9 (Cookies) of `/privacy` were rewritten so they are
       true now that advertising cookies exist. Have whoever looks after the

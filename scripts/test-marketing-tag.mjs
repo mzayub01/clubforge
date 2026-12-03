@@ -18,7 +18,7 @@ const js = ts.transpileModule(fs.readFileSync(path.join(root, 'src/lib/marketing
 const tmp = path.join(os.tmpdir(), `marketing-tag-${process.pid}.mjs`);
 fs.writeFileSync(tmp, js);
 const {
-    GTM_ID, COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION,
+    GTM_ID, COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION, SIGNUP_CONVERSION, CONVERSION_WAIT_MS,
     isMarketingPage, marketingTagScript, readCookieChoice, hasAdConsent, needsCookieChoice,
 } = await import(pathToFileURL(tmp).href);
 fs.unlinkSync(tmp);
@@ -33,9 +33,11 @@ const eq = (label, got, want) => {
 // Run the inline script the way a browser would on this address.
 function load(hostname, pathname, stored) {
     const scripts = [];
+    const timers = [];
     const window = {};
     const sandbox = {
         window,
+        setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
         location: { hostname, pathname },
         localStorage: {
             getItem: key => (key === COOKIE_CONSENT_KEY && stored !== undefined ? stored : null),
@@ -48,6 +50,9 @@ function load(hostname, pathname, stored) {
     vm.runInNewContext(marketingTagScript(), sandbox);
     const layer = (window.dataLayer || []).map(entry => Array.from(entry));
     return {
+        window,
+        timers,
+        report: typeof window.gtag_report_conversion,
         loaded: scripts.length === 1,
         src: scripts[0]?.src,
         async: scripts[0]?.async,
@@ -96,12 +101,52 @@ eq('banner: a no is never asked again', [needsCookieChoice(readCookieChoice(no),
 eq('banner: current yes is not asked again', needsCookieChoice(readCookieChoice(yes), true), false);
 eq('readCookieChoice: junk', [readCookieChoice(null), readCookieChoice(''), readCookieChoice('{oops'), readCookieChoice('"yes"')], [null, null, null, null]);
 
+// --- Sign-up conversion (Google's gtag_report_conversion) -------------------
+const CARD_PAGE = 'https://checkout.stripe.com/c/pay/example';
+eq('conversion id', SIGNUP_CONVERSION, 'AW-18563585352/o5AmCNmLzsMdEMiq55NF');
+eq('the function is on every public page', ['/', '/pricing', '/get-started', '/blog'].map(p => load('clubforgehq.com', p).report), ['function', 'function', 'function', 'function']);
+eq('loading a page reports nothing by itself', home.order.includes('event'), false);
+{
+    // Google answers: go as soon as it does.
+    const r = load('clubforgehq.com', '/get-started');
+    const returned = r.window.gtag_report_conversion(CARD_PAGE);
+    const sent = Array.from(r.window.dataLayer.at(-1));
+    eq('reports the Sign-up conversion Google gave us', [sent[0], sent[1], sent[2].send_to], ['event', 'conversion', SIGNUP_CONVERSION]);
+    eq('pushed as an arguments object', Object.prototype.toString.call(r.window.dataLayer.at(-1)), '[object Arguments]');
+    eq('returns false, like Google\'s snippet', returned, false);
+    eq('stays put until Google answers or the wait runs out', r.window.location, undefined);
+    eq('one wait is started, of the agreed length', r.timers.map(t => t.ms), [CONVERSION_WAIT_MS]);
+    sent[2].event_callback();
+    eq('Google answered: on to the card page', r.window.location, CARD_PAGE);
+    r.window.location = 'already left';
+    r.timers[0].fn();
+    eq('the wait running out afterwards does not move the page again', r.window.location, 'already left');
+}
+{
+    // Google never answers (ad blocker, no network): the wait runs out and the owner still moves on.
+    const r = load('clubforgehq.com', '/get-started');
+    r.window.gtag_report_conversion(CARD_PAGE);
+    r.timers[0].fn();
+    eq('no answer from Google: still on to the card page', r.window.location, CARD_PAGE);
+    r.window.location = 'already left';
+    Array.from(r.window.dataLayer.at(-1))[2].event_callback();
+    eq('a late answer does not move the page again', r.window.location, 'already left');
+}
+{
+    // Called without an address (how Google's snippet may be used from a button): report only.
+    const r = load('clubforgehq.com', '/pricing');
+    r.window.gtag_report_conversion();
+    Array.from(r.window.dataLayer.at(-1))[2].event_callback();
+    eq('no address given: reports, and goes nowhere', r.window.location, undefined);
+}
+
 // --- Never on a club's site, the app, sign-in pages, or test hosts ----------
 for (const host of ['apex-mma.clubforgehq.com', 'hameem.uk', 'www.hameem.uk', 'localhost', 'apex-mma.localhost',
     'clubforge-git-main-team.vercel.app', 'notclubforgehq.com', 'clubforgehq.com.evil.example']) {
     const r = load(host, '/');
-    eq(`no tag on ${host}`, [isMarketingPage(host, '/'), r.loaded, r.gtag], [false, false, 'undefined']);
+    eq(`no tag on ${host}`, [isMarketingPage(host, '/'), r.loaded, r.gtag, r.report], [false, false, 'undefined', 'undefined']);
 }
+eq('no conversion function on a test signup (localhost/get-started)', load('localhost', '/get-started').report, 'undefined');
 for (const p of ['/admin', '/admin/members', '/dashboard', '/dashboard/membership', '/instructor', '/professor/grading',
     '/platform/tenants', '/login', '/register', '/forgot-password', '/reset-password', '/auth/confirm',
     '/checkout/success', '/waiver', '/waitlist-confirmation', '/tenant-home', '/docs/salespack/quickstart', '/api/onboard']) {

@@ -420,6 +420,18 @@ Google Ads started and the owner was asked to put container `GTM-KDN9QSTC` on
   goes to the Google Ads tag `AW-18563585352` (cookie-free `ccm/collect` when
   consent is denied; the remarketing endpoints as well after "Accept All").
   Nothing went to Google Analytics: the container holds no GA4 tag.
+- **What Tag Manager sees (read from the live container, 2026-12-05).** The
+  site's `gtag('event', 'sign_up', …)` arrives in Tag Manager as an event
+  named `sign_up` with `eventModel.method = free_trial`, so a Custom Event
+  trigger on `sign_up` works; the conversion arrives as event `conversion`
+  with `eventModel.send_to`. The only destination is the Google Ads tag
+  `AW-18563585352`, loaded by the container (no separate gtag.js, no GA4). The
+  ad click id is kept: `_gcl_aw` and `_gcl_au` appear after "Accept All",
+  including when the visitor accepts after landing; nothing before a choice.
+  The owner was given step-by-step Tag Manager instructions for the ad manager
+  the same day: no conversion tag and no consent-default template in the
+  container (the site does both), consent required on non-Google tags, one
+  primary conversion.
 - **Double counting is decided in the Ads account, not here.** Every sign-up
   now sends two signals. If the "Sign-up" conversion action and a conversion
   built on the `sign_up` event are both primary, each sign-up counts twice.

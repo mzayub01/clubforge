@@ -1,26 +1,31 @@
 # ClubForge — Roadmap & Progress
 
-> **Last updated:** 2026-12-03
+> **Last updated:** 2026-12-05
 > **Current Phase:** Phase 4 in progress (Member Experience) · Phase 5 started early (platform tenant health view)
 
 ---
 
-## Next session — pick up here (as of 2026-12-03)
+## Next session — pick up here (as of 2026-12-05)
+
+**Shipped 2026-12-05**: the ad manager's `sign_up` event
+(`method: 'free_trial'`) is sent at the same moment as the Ads conversion:
+when a club is created on `/get-started`. Both go out, then one redirect to
+the card page; the wait limit is now 1.5 s (their `event_timeout`).
 
 **Shipped 2026-12-03**: Google Ads "Sign-up" conversion. Google's event
-snippet (`gtag_report_conversion`) is on every ClubForge public page and is
-called once, when a club is created on `/get-started`, on the way to the card
-page. It moves on after 1 s even if Google never answers (ad blockers), so no
-owner is stranded. Rules in DECISIONS "Advertising tag".
+snippet (`gtag_report_conversion`) is on every ClubForge public page; the
+conversion is sent once, when a club is created on `/get-started`, on the way
+to the card page. It moves on even if Google never answers (ad blockers), so
+no owner is stranded. Rules in DECISIONS "Advertising tag".
 
-**Where we stopped (end of 2026-12-03)**
+**Where we stopped (end of 2026-12-05)**
 - Everything is committed, pushed and live on `main`. Google Ads are running,
   so the public site and signup are what matter most right now.
 - Waiting on the owner, newest first (details under "Owner actions still
-  pending"): confirm with the ads person that "sign-up" means club created;
-  ask them not to enable enhanced conversions unannounced; brief them on
-  consent; read the new privacy policy wording. Then the four signup
-  decisions from 2026-11-29, still unanswered.
+  pending"): tell the ad manager each sign-up now sends two signals (only one
+  should be the primary conversion); ask them not to enable enhanced
+  conversions unannounced; brief them on consent; read the new privacy policy
+  wording. Then the four signup decisions from 2026-11-29, still unanswered.
 - Likely next work: the "Found, not fixed (signup review)" list.
 - Offered and not taken up: making the tag wait for "Accept All" before it
   loads at all (stricter; Google would see far fewer visits). Today it loads
@@ -73,14 +78,21 @@ empty page). Rules in DECISIONS "Advertising tag".
       everything is denied until the visitor presses "Accept All", so any
       non-Google tag they add must be set to require consent in Tag Manager.
       (3) Adverts must point at `clubforgehq.com`, not a club address.
-- [ ] **Confirm the moment a sign-up is counted (2026-12-03).** The ads person
-      sent Google's "Sign-up" conversion snippet without saying which button.
-      It now fires when the club is created on `/get-started` (after the last
-      signup step succeeds, before the card page). Tell them that is what the
-      number means: clubs created, including ones that never add a card. If
-      they wanted clicks on "Start free trial", or only clubs that added a
-      card, say so (the second needs the tag on the owner's first dashboard
-      visit, `/admin?welcome=1`; not built).
+- [ ] **Tell the ad manager a sign-up now sends two signals (2026-12-05).**
+      The "Sign-up" conversion (`AW-18563585352/o5AmCNmLzsMdEMiq55NF`) and the
+      `sign_up` event (`method: free_trial`) both fire when a club is created.
+      In Google Ads only one of them should be the primary conversion, or each
+      sign-up counts twice. Today `sign_up` reaches the Google Ads tag only:
+      the container has no Google Analytics tag, so add one in Tag Manager if
+      they expected to see it in Analytics.
+- [ ] **What a sign-up means (2026-12-03, looks agreed 2026-12-05).** Both
+      signals fire when the club is created on `/get-started` (after the last
+      signup step succeeds, before the card page): clubs created, including
+      ones that never add a card. The ad manager's second snippet redirects in
+      its callback, which is that same moment, so this looks agreed, though
+      nobody has said so in words. Counting only clubs that added a card needs
+      the tag on the owner's first dashboard visit (`/admin?welcome=1`); not
+      built.
 - [ ] **Ask the ads person not to switch on "enhanced conversions" without
       telling you (2026-12-03).** It makes Google read the email typed into
       the signup form (sent hashed). The privacy policy does not cover that.

@@ -1,6 +1,6 @@
 # ClubForge — Decision Log & Design Principles
 
-> **Last updated:** 2026-12-03 (Phase 4 in progress — latest sections: advertising tag, club signup and first run, member categories, membership↔Stripe sync on the demo club)
+> **Last updated:** 2026-12-05 (Phase 4 in progress — latest sections: advertising tag, club signup and first run, member categories, membership↔Stripe sync on the demo club)
 
 ---
 
@@ -400,8 +400,29 @@ Google Ads started and the owner was asked to put container `GTM-KDN9QSTC` on
   counted: that happens on the club's own address, where the tag does not run.
 - **Google's snippet only moves on when Google answers.** With an ad blocker
   it never does, and the owner would be stranded before the card page. So the
-  function also moves on after `CONVERSION_WAIT_MS` (1 s), once. Measured:
-  130 to 280 ms normally, about 1.1 s with Google blocked.
+  function also moves on after `CONVERSION_WAIT_MS`, once (1 s at first; 1.5 s
+  since 2026-12-05, the ad manager's `event_timeout`). Measured: 80 to 370 ms
+  normally, about 1.6 s with Google blocked.
+- **`sign_up` event at the same moment (2026-12-05).** The ad manager asked
+  for `gtag('event', 'sign_up', { method: 'free_trial', event_callback: () =>
+  { window.location.href = redirectUrl; }, event_timeout: 1500 })` "in the tag
+  too". Its `redirectUrl` is the redirect to the card page, so it belongs
+  exactly where the conversion fires. The signup page now calls
+  `clubforge_report_signup(url)` (inline script), which sends the Ads
+  conversion and `sign_up`, then redirects once: when Google has answered
+  both, or after the wait. Two snippets each redirecting in their own callback
+  would cut one of them short, hence one shared redirect. Each signal has its
+  own flag, not a shared counter, because Google can call a callback once per
+  destination. `gtag_report_conversion` stays defined on every public page, as
+  asked, but the site no longer calls it: calling both would send the
+  conversion twice.
+- Checked with the real container (2026-12-05, faked as before): `sign_up`
+  goes to the Google Ads tag `AW-18563585352` (cookie-free `ccm/collect` when
+  consent is denied; the remarketing endpoints as well after "Accept All").
+  Nothing went to Google Analytics: the container holds no GA4 tag.
+- **Double counting is decided in the Ads account, not here.** Every sign-up
+  now sends two signals. If the "Sign-up" conversion action and a conversion
+  built on the `sign_up` event are both primary, each sign-up counts twice.
 - Checked with the real container (2026-12-03, club creation and the reply
   from Google both faked, so nothing real was created or reported): the
   container passes the gtag event to Google Ads' conversion endpoints with the

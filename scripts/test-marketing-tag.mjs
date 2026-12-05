@@ -18,7 +18,7 @@ const js = ts.transpileModule(fs.readFileSync(path.join(root, 'src/lib/marketing
 const tmp = path.join(os.tmpdir(), `marketing-tag-${process.pid}.mjs`);
 fs.writeFileSync(tmp, js);
 const {
-    GTM_ID, COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION, SIGNUP_CONVERSION, CONVERSION_WAIT_MS,
+    GTM_ID, COOKIE_CONSENT_KEY, COOKIE_CONSENT_VERSION, SIGNUP_CONVERSION, SIGNUP_EVENT, SIGNUP_METHOD, CONVERSION_WAIT_MS,
     isMarketingPage, marketingTagScript, readCookieChoice, hasAdConsent, needsCookieChoice,
 } = await import(pathToFileURL(tmp).href);
 fs.unlinkSync(tmp);
@@ -53,6 +53,7 @@ function load(hostname, pathname, stored) {
         window,
         timers,
         report: typeof window.gtag_report_conversion,
+        signup: typeof window.clubforge_report_signup,
         loaded: scripts.length === 1,
         src: scripts[0]?.src,
         async: scripts[0]?.async,
@@ -140,13 +141,58 @@ eq('loading a page reports nothing by itself', home.order.includes('event'), fal
     eq('no address given: reports, and goes nowhere', r.window.location, undefined);
 }
 
+// --- What the signup page calls: the conversion and sign_up, one redirect ---
+const isArgs = e => Object.prototype.toString.call(e) === '[object Arguments]';
+const lastTwo = r => r.window.dataLayer.slice(-2).map(e => Array.from(e));
+eq('the wait is the ad manager\'s event_timeout', CONVERSION_WAIT_MS, 1500);
+eq('the signup reporter is on every public page', ['/', '/pricing', '/get-started', '/blog'].map(p => load('clubforgehq.com', p).signup), ['function', 'function', 'function', 'function']);
+{
+    // Google answers both.
+    const r = load('clubforgehq.com', '/get-started');
+    const returned = r.window.clubforge_report_signup(CARD_PAGE);
+    const [ads, evt] = lastTwo(r);
+    eq('sends the Ads conversion, then the sign_up event', [[ads[0], ads[1]], [evt[0], evt[1]]], [['event', 'conversion'], ['event', SIGNUP_EVENT]]);
+    eq('the conversion is the Sign-up conversion', ads[2].send_to, SIGNUP_CONVERSION);
+    eq('sign_up is as the ad manager wrote it', [SIGNUP_EVENT, evt[2].method, evt[2].event_timeout, 'send_to' in evt[2]], ['sign_up', 'free_trial', 1500, false]);
+    eq('method constant', SIGNUP_METHOD, 'free_trial');
+    eq('both pushed as arguments objects', r.window.dataLayer.slice(-2).every(isArgs), true);
+    eq('returns false', returned, false);
+    eq('one wait is started', r.timers.map(t => t.ms), [CONVERSION_WAIT_MS]);
+    evt[2].event_callback();
+    evt[2].event_callback();   // Google can call a callback once per destination
+    eq('sign_up answered (twice), conversion not yet: stays', r.window.location, undefined);
+    ads[2].event_callback();
+    eq('both answered: on to the card page', r.window.location, CARD_PAGE);
+    r.window.location = 'already left';
+    r.timers[0].fn();
+    ads[2].event_callback();
+    evt[2].event_callback();
+    eq('nothing moves the page a second time', r.window.location, 'already left');
+}
+{
+    // Only one of the two is ever answered: the wait decides.
+    const r = load('clubforgehq.com', '/get-started');
+    r.window.clubforge_report_signup(CARD_PAGE);
+    lastTwo(r)[0][2].event_callback();
+    eq('only the conversion answered: stays until the wait ends', r.window.location, undefined);
+    r.timers[0].fn();
+    eq('…then on to the card page', r.window.location, CARD_PAGE);
+}
+{
+    // Google never answers at all (ad blocker).
+    const r = load('clubforgehq.com', '/get-started');
+    r.window.clubforge_report_signup(CARD_PAGE);
+    r.timers[0].fn();
+    eq('no answer at all: still on to the card page', r.window.location, CARD_PAGE);
+}
+
 // --- Never on a club's site, the app, sign-in pages, or test hosts ----------
 for (const host of ['apex-mma.clubforgehq.com', 'hameem.uk', 'www.hameem.uk', 'localhost', 'apex-mma.localhost',
     'clubforge-git-main-team.vercel.app', 'notclubforgehq.com', 'clubforgehq.com.evil.example']) {
     const r = load(host, '/');
-    eq(`no tag on ${host}`, [isMarketingPage(host, '/'), r.loaded, r.gtag, r.report], [false, false, 'undefined', 'undefined']);
+    eq(`no tag on ${host}`, [isMarketingPage(host, '/'), r.loaded, r.gtag, r.report, r.signup], [false, false, 'undefined', 'undefined', 'undefined']);
 }
-eq('no conversion function on a test signup (localhost/get-started)', load('localhost', '/get-started').report, 'undefined');
+eq('no reporting functions on a test signup (localhost/get-started)', [load('localhost', '/get-started').report, load('localhost', '/get-started').signup], ['undefined', 'undefined']);
 for (const p of ['/admin', '/admin/members', '/dashboard', '/dashboard/membership', '/instructor', '/professor/grading',
     '/platform/tenants', '/login', '/register', '/forgot-password', '/reset-password', '/auth/confirm',
     '/checkout/success', '/waiver', '/waitlist-confirmation', '/tenant-home', '/docs/salespack/quickstart', '/api/onboard']) {

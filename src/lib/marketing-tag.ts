@@ -36,12 +36,24 @@ export const GTM_ID = 'GTM-KDN9QSTC';
 export const SIGNUP_CONVERSION = 'AW-18563585352/o5AmCNmLzsMdEMiq55NF';
 
 /**
- * Longest a new owner waits for Google before being sent on anyway. Google's
- * snippet only moves on when Google answers; with an ad blocker or a slow
- * network that never happens, and the owner would be stranded before the card
- * page. So the move happens when Google answers or after this long, once.
+ * The second signal the ad manager asked for at the same moment (2026-12-05):
+ * `gtag('event', 'sign_up', { method: 'free_trial', ... })`. It carries no
+ * `send_to`, so it goes to whatever the container has set up to receive it.
+ * Their snippet redirects in its callback; here both signals share one
+ * redirect (`clubforge_report_signup` in the inline script), because two
+ * callbacks each changing the page would cut one of the two short.
  */
-export const CONVERSION_WAIT_MS = 1000;
+export const SIGNUP_EVENT = 'sign_up';
+export const SIGNUP_METHOD = 'free_trial';
+
+/**
+ * Longest a new owner waits for Google before being sent on anyway: the
+ * `event_timeout` the ad manager chose. Google's snippets only move on when
+ * Google answers; with an ad blocker or a slow network that never happens, and
+ * the owner would be stranded before the card page. So the move happens when
+ * Google has answered or after this long, once.
+ */
+export const CONVERSION_WAIT_MS = 1500;
 
 /** localStorage key holding the visitor's cookie choice. */
 export const COOKIE_CONSENT_KEY = 'clubforge_cookie_consent';
@@ -110,7 +122,11 @@ export function needsCookieChoice(choice: CookieChoice | null, onMarketingPage: 
  * The inline script for <head>. It is the snippet Google gave us (dataLayer,
  * gtag, `gtag('js')`, then gtm.js loaded async) with two things in front: the
  * host / path check, and the consent default. It also defines Google's
- * `gtag_report_conversion` (see SIGNUP_CONVERSION), with the wait limit added.
+ * `gtag_report_conversion` (see SIGNUP_CONVERSION), with the wait limit added,
+ * and `clubforge_report_signup`, which the signup page calls: it sends the
+ * conversion and the `sign_up` event, then moves on once, when Google has
+ * answered both or the wait runs out. Each signal has its own flag rather than
+ * a shared counter, because Google may call one callback more than once.
  */
 export function marketingTagScript(): string {
     return `(function(){try{
@@ -127,6 +143,15 @@ gtag('event','conversion',{'send_to':${JSON.stringify(SIGNUP_CONVERSION)},'event
 setTimeout(callback,${CONVERSION_WAIT_MS});
 return false;
 };
+window.clubforge_report_signup=function(url){
+var done=false,ads=false,evt=false;
+var go=function(){if(done)return;done=true;if(typeof(url)!='undefined'){window.location=url;}};
+var both=function(){if(ads&&evt)go();};
+gtag('event','conversion',{'send_to':${JSON.stringify(SIGNUP_CONVERSION)},'event_callback':function(){ads=true;both();}});
+gtag('event',${JSON.stringify(SIGNUP_EVENT)},{'method':${JSON.stringify(SIGNUP_METHOD)},'event_callback':function(){evt=true;both();},'event_timeout':${CONVERSION_WAIT_MS}});
+setTimeout(go,${CONVERSION_WAIT_MS});
+return false;
+};
 var ok=false;
 try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(COOKIE_CONSENT_KEY)})||'null');ok=!!c&&c.accepted===true&&c.v===${COOKIE_CONSENT_VERSION};}catch(e){}
 var v=ok?'granted':'denied';
@@ -139,11 +164,12 @@ document.head.appendChild(s);
 
 /**
  * Leave the signup page for `url` (the card page), reporting the sign-up to
- * Google Ads on the way where the tag is running. Anywhere else (localhost, a
- * preview, a browser that blocked the script) it simply goes.
+ * Google on the way where the tag is running (the Ads conversion and the
+ * `sign_up` event). Anywhere else (localhost, a preview, a browser that
+ * blocked the script) it simply goes.
  */
 export function goAfterSignup(url: string): void {
-    const report = (window as unknown as { gtag_report_conversion?: (url: string) => unknown }).gtag_report_conversion;
+    const report = (window as unknown as { clubforge_report_signup?: (url: string) => unknown }).clubforge_report_signup;
     if (typeof report === 'function') {
         try {
             report(url);
